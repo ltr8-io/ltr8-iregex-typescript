@@ -67,6 +67,11 @@ jobs:
         run: npm run smoke
 
       # --access is stated because a scoped package is otherwise private, and --provenance so that
-      # a version staged without its statement fails here and not after it is approved.
+      # a version staged without its statement fails here and not after it is approved. A
+      # prerelease is staged under `next`: approved under `latest`, it is what a bare install gets.
+      # The log level is the one at which npm says why it refused a trusted publisher.
       - name: Stage the version on npm
-        run: npm stage publish --access public --provenance
+        run: |
+          tag=latest
+          case "$(node -p "require('./package.json').version")" in *-*) tag=next ;; esac
+          npm stage publish --access public --provenance --tag "$tag" --loglevel verbose
