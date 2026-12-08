@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { hostGeneralCategory } from '../src/regex/hostCategories.js';
-import { parseRegex } from '../src/regex/index.js';
-import { MAX_INSTRUCTIONS, compileNfa, sizeOf } from '../src/regex/nfa.js';
-import { type RegexNode, parseIRegex } from '../src/regex/parse.js';
-import { matchThreads } from '../src/regex/pike.js';
-import { type Random, random } from './regex-helpers.js';
+import { hostGeneralCategory } from '../src/hostCategories.js';
+import { parseIRegex } from '../src/index.js';
+import { MAX_INSTRUCTIONS, compileNfa, sizeOf } from '../src/nfa.js';
+import { type RegexNode, parseTree } from '../src/parse.js';
+import { matchThreads } from '../src/pike.js';
+import { type Random, random } from './helpers.js';
 
 function randomPattern(rnd: Random, depth: number): string {
   let out = '';
@@ -82,8 +82,8 @@ describe('the closures of an I-Regexp program', () => {
     'a closure as deep as a program of %i choices matches',
     (choices) => {
       const pattern = `(()?){${String(choices)}}`;
-      expect(sizeOf(parseIRegex(pattern)) + 1).toBe(choices + 1);
-      const regex = parseRegex(pattern);
+      expect(sizeOf(parseTree(pattern)) + 1).toBe(choices + 1);
+      const regex = parseIRegex(pattern);
       expect(regex.matches('')).toBe(true);
       expect(regex.matches('a')).toBe(false);
     },
@@ -112,8 +112,8 @@ describe('the closures of an I-Regexp program', () => {
       for (let p = 0; p < 1000; p++) {
         const pattern =
           beside === '' ? randomPattern(rnd, 3) : `(${randomPattern(rnd, 3)})${beside}`;
-        const tree = parseIRegex(pattern);
-        const regex = parseRegex(pattern);
+        const tree = parseTree(pattern);
+        const regex = parseIRegex(pattern);
         const program = compileNfa(tree, pattern, hostGeneralCategory);
         for (const input of inputs) {
           const expected = ends(tree, input, new Set([0])).has(input.length);

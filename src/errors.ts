@@ -1,25 +1,10 @@
-/**
- * The I-Regexp engine's own error type.
- *
- * This extends `Error` rather than `TsonError`, deliberately, and it is not a gap to be closed
- * later. `regex/` is a leaf: an `import-x/no-restricted-paths` zone forbids it reaching anything
- * outside itself, `core/` included, because the engine names no TSON type and could reasonably
- * ship as its own package. An error class living in `core/` and thrown from here would violate
- * that zone. The reference implementation makes the same call: its syntax exception extends
- * `RuntimeException`, not any TSON base.
- *
- * The consequence is worth stating rather than discovering: `instanceof TsonError` does **not**
- * catch this. The schema layer that compiles a pattern is what wraps it — a bad pattern in a
- * schema surfaces to a caller as a `TsonSchemaValidationError`, never as this type.
- */
-
 /** The code points of the pattern a message shows at most. */
 const EXCERPT = 64;
 
 /**
- * Thrown by `parseRegex` when a pattern is not an I-Regexp: outside the grammar RFC 9485 defines,
+ * Thrown by `parseIRegex` when a pattern is not an I-Regexp: outside the grammar RFC 9485 defines,
  * or within it and compiling to more than the expansion limit allows or nesting groups deeper
- * than the nesting limit. `Regex.matches` never throws it.
+ * than the nesting limit. `IRegex.matches` never throws it.
  *
  * `message` is {@link description}, then the position and the pattern, as in
  * `'\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")`. It can be logged whatever the
@@ -28,8 +13,8 @@ const EXCERPT = 64;
  * log is shown as `\uXXXX` ({@link showCodePoints}). The message is for reading; {@link pattern}
  * is the pattern exactly as passed.
  */
-export class TsonRegexSyntaxError extends Error {
-  override readonly name = 'TsonRegexSyntaxError';
+export class IRegexSyntaxError extends Error {
+  override readonly name = 'IRegexSyntaxError';
 
   /**
    * Why the pattern was refused, without its position or the pattern, for a caller that words its

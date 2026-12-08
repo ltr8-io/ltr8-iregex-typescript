@@ -1,0 +1,109 @@
+# @ltr8/iregex — RFC 9485 I-Regexp
+
+A TypeScript library: `src/parse.ts` reads a pattern into a tree, `src/nfa.ts` compiles the tree,
+and `src/pike.ts` matches whole strings against the result without backtracking. It depends on
+nothing. Never delegate to the host's `RegExp`: it is a laxer superset and not ReDoS-safe. The one
+use of it is `src/hostCategories.ts`, which asks the host for a code point's General_Category
+through a `\p{gc=..}` escape, there being no other way to ask.
+
+`README.md` is the account a consumer reads.
+
+This is the TypeScript counterpart of the Java library
+[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and is written against it at
+`v1.0.0-4-ga773d6a`: it refuses what that library refuses, where it refuses it, and its tests are
+that library's tests.
+
+The library was developed as `src/regex/` of the TSON TypeScript implementation. A commit imported
+from there carries an `Imported-from:` trailer naming the original, and its message speaks of that
+repository's layout: `regex/` is `src/` here, and a test named `regex-<name>.test.ts` is
+`test/<name>.test.ts`.
+
+## Build
+
+**This list is the CI job, in order** (`.github/workflows/ci.yml`).
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build            # tsup, ESM + CJS + dts
+npm run check:package    # publint + are-the-types-wrong
+npm run smoke            # packs, installs into a throwaway project, imports it both ways
+```
+
+## Releasing
+
+A release goes to npm, and once published a version is permanent: no step is taken without the
+owner's word for that version.
+
+## Conventions
+
+- No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
+  `src/`, which `tsconfig.json`'s empty `types` enforces.
+- Functions over plain data. The one class is the error, since `instanceof` and a stack trace need
+  one.
+- **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
+  "no longer". An edit deletes the comments it makes untrue.
+- The public surface (`parseIRegex`, `IRegex`, `IRegexSyntaxError`, `GeneralCategorySource`) is the
+  one place a comment says what: what a caller may pass and what comes back.
+- A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
+  without the fix.
+- No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
+  `\uXXXX` escapes.
+- `noUncheckedIndexedAccess` is on and non-null assertions are not used: an indexed read is
+  written `?? 0` where the index is in bounds by construction.
+
+## Invariants
+
+Each is easy to break silently; the test that holds it is named.
+
+- `\p{..}` is answered by the host (`src/hostCategories.ts`) unless the caller passes a source of
+  categories, a function answering the two-letter alias. The library carries no category table and
+  neither detects nor reports a Unicode version; a test of a category uses a code point whose
+  category is the same in every Unicode version from 15.0 on (`general-category.test.ts`,
+  `host-categories.test.ts`). A source's answer that is not one of the 29 two-letter categories a
+  scalar value can have is a `RangeError` from `matches` (`category-source.test.ts`).
+- The syntax tree and the category vocabulary are not exported; the runtime exports are exactly
+  `parseIRegex` and `IRegexSyntaxError`, and a parsed pattern has exactly `pattern` and `matches`
+  (`surface.test.ts`).
+- `parseIRegex` judges the expansion limit and compiles; `matches` never throws
+  `IRegexSyntaxError`. `sizeOf` and the builder count alike, which `compileNfa` checks on every
+  pattern (`expansion-limit.test.ts`).
+- The builder walks each node once and makes a later copy of an atom by moving the first copy's
+  instructions, never by walking it again, and skips the copies of an atom that emits nothing:
+  compiling costs the tree and the instructions, never a quantity (`expansion-limit.test.ts`).
+- Nothing recurses over the pattern: the parser keeps its open groups on a heap stack, and sizing,
+  finding the crossing and building iterate. A recursive walk would fail the small-stack tests
+  (`nesting-limit.test.ts`, `helpers.ts`'s `onASmallStack`).
+- A class or category escape compiles once to a test that every copy shares; a test is a binary
+  search and at most one question to the category source, never a pass over the members
+  (`code-point-set.test.ts`).
+- Whatever a description or message quotes of the pattern goes through `showCodePoints`, and the
+  message shows at most 64 code points of the pattern (`refusal-message.test.ts`).
+- `IRegexSyntaxError.position` is the code-point index of the first code point of the construct
+  refused, a construct cut short by the end included (`refusal-position.test.ts`).
+- An input holding a lone surrogate matches no pattern, and the category source is never asked
+  about one (`lone-surrogate.test.ts`).
+- The thread lists and closure stack are fixed at the program's size, which bounds them only while
+  an epsilon instruction has at most two targets and is expanded at most once per closure
+  (`closure-stack.test.ts`).
+- A program of at most 256 stopping instructions and 1,024 in all is matched by sets of bits, its
+  closures taken when built, and a larger one by thread lists; both must answer alike
+  (`closure-stack.test.ts` runs each random pattern on both, `match-path.test.ts` the boundary).
+  A word is 32 bits, what a JavaScript bitwise operation works on.
+- `matches` keeps nothing between calls: a category source may match from within a match
+  (`reentrant-match.test.ts`).
+
+## Where this differs from the Java
+
+- A category source answers the two-letter alias (`'Lu'`) where the Java's answers a
+  `Character.getType` constant, JavaScript having no such constants.
+- Words are 32 bits where the Java's are 64, so the path that allocates no array covers 31
+  character tests where the Java's covers 63.
+- The Java's allocation test has no counterpart: a JavaScript host offers no count of what a call
+  allocates. Nor have its tests of `equals`, `hashCode`, `toString` and `null`, an `IRegex` here
+  being a plain object.
+- The small-stack tests use up the stack by recursion where the Java's start a thread with a stack
+  of a chosen size, so the share of the stack they leave varies by run.

@@ -1,9 +1,9 @@
-import { TsonRegexSyntaxError, showCodePoints } from './errors.js';
+import { IRegexSyntaxError, showCodePoints } from './errors.js';
 import { type RegexCategory, isRegexCategory } from './regexCategory.js';
 
 /**
  * The abstract syntax tree of a parsed I-Regexp pattern (RFC 9485), mirroring the RFC's own
- * grammar productions. Produced by {@link parseIRegex}; nodes are pure, immutable values with no
+ * grammar productions. Produced by {@link parseTree}; nodes are pure, immutable values with no
  * matching behaviour of their own — `nfa.ts` compiles them and `pike.ts` runs the result. The
  * tree is the engine's own and is published nowhere.
  *
@@ -144,7 +144,7 @@ interface Quant {
  * Code-point addressed (a surrogate pair is a single atom), so supplementary-plane characters
  * parse. The grammar itself is the subset gate: anything the productions don't admit —
  * `\d`/`\w`/`\s`, character-class subtraction, capture/back-references, lookaround, Unicode
- * blocks, non-greedy quantifiers — is a {@link TsonRegexSyntaxError}, no separate rejection pass
+ * blocks, non-greedy quantifiers — is an {@link IRegexSyntaxError}, no separate rejection pass
  * needed. Each refusal is reported at the first code point of the construct refused, which is why
  * a production records where it starts before it advances. A fragment of the pattern a
  * description quotes is shown as {@link showCodePoints} makes it.
@@ -164,10 +164,10 @@ interface Quant {
  * in Section 4.c of the IETF Trust's Legal Provisions Relating to IETF Documents
  * (https://trustee.ietf.org/license-info).
  *
- * @throws TsonRegexSyntaxError if `pattern` is not valid I-Regexp, or nests groups deeper than
+ * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp, or nests groups deeper than
  *   {@link MAX_NESTING}; `position` is a code-point index into `pattern`.
  */
-export function parseIRegex(pattern: string): RegexNode {
+export function parseTree(pattern: string): RegexNode {
   const cp = toCodePoints(pattern);
   let pos = 0;
 
@@ -198,8 +198,8 @@ export function parseIRegex(pattern: string): RegexNode {
     pos += 1;
   }
 
-  function error(description: string, at = pos): TsonRegexSyntaxError {
-    return new TsonRegexSyntaxError(description, pattern, at);
+  function error(description: string, at = pos): IRegexSyntaxError {
+    return new IRegexSyntaxError(description, pattern, at);
   }
 
   function display(codePoint: number): string {

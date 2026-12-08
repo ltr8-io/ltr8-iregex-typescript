@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hostGeneralCategory } from '../src/regex/hostCategories.js';
-import { parseRegex } from '../src/regex/index.js';
+import { hostGeneralCategory } from '../src/hostCategories.js';
+import { parseIRegex } from '../src/index.js';
 
 /**
  * RFC 9485 matches sequences of Unicode scalar values, so an input holding a lone surrogate
@@ -13,20 +13,20 @@ describe('an I-Regexp input holding a lone surrogate', () => {
     'matches no pattern: %j',
     (input) => {
       for (const pattern of permissive) {
-        expect(parseRegex(pattern).matches(input), pattern).toBe(false);
+        expect(parseIRegex(pattern).matches(input), pattern).toBe(false);
       }
     },
   );
 
   it('reads a pair as one code point', () => {
-    expect(parseRegex('.').matches('\uD83D\uDE00')).toBe(true);
-    expect(parseRegex('\\p{So}').matches('\uD83D\uDE00')).toBe(true);
-    expect(parseRegex('..').matches('\uD83D\uDE00')).toBe(false);
+    expect(parseIRegex('.').matches('\uD83D\uDE00')).toBe(true);
+    expect(parseIRegex('\\p{So}').matches('\uD83D\uDE00')).toBe(true);
+    expect(parseIRegex('..').matches('\uD83D\uDE00')).toBe(false);
   });
 
   it('never asks the category source about one', () => {
     const asked = new Set<number>();
-    const regex = parseRegex('\\p{L}*\\p{C}*', (cp) => {
+    const regex = parseIRegex('\\p{L}*\\p{C}*', (cp) => {
       asked.add(cp);
       return hostGeneralCategory(cp);
     });

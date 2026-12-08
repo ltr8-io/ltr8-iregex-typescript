@@ -1,5 +1,5 @@
 import { type CodePointTest, codePointSetOf } from './codePointSet.js';
-import { TsonRegexSyntaxError } from './errors.js';
+import { IRegexSyntaxError } from './errors.js';
 import type { RegexNode, Repeat } from './parse.js';
 import type { GeneralCategorySource } from './regexCategory.js';
 
@@ -47,7 +47,7 @@ const ANY_CHAR: CodePointTest = (codePoint) => codePoint !== 0x0a && codePoint !
  * Compiles `tree` (parsed from `pattern`, kept only for the error this throws) to a program
  * ending in a {@link MATCH}, its `\p{..}` judged by `generalCategory`.
  *
- * @throws TsonRegexSyntaxError if the program would exceed {@link MAX_INSTRUCTIONS}, at the
+ * @throws IRegexSyntaxError if the program would exceed {@link MAX_INSTRUCTIONS}, at the
  *   position of the construct that crosses the limit.
  */
 export function compileNfa(
@@ -57,7 +57,7 @@ export function compileNfa(
 ): NfaProgram {
   const size = sizeOf(tree) + 1;
   if (size > MAX_INSTRUCTIONS) {
-    throw new TsonRegexSyntaxError(
+    throw new IRegexSyntaxError(
       'pattern expands to too many states to compile',
       pattern,
       crossing(tree, MAX_INSTRUCTIONS - 1),

@@ -1,12 +1,12 @@
-import { TsonRegexSyntaxError } from '../src/regex/errors.js';
-import { parseRegex } from '../src/regex/index.js';
+import { IRegexSyntaxError } from '../src/errors.js';
+import { parseIRegex } from '../src/index.js';
 
-/** The refusal `parseRegex` makes of `pattern`; fails where it makes none. */
-export function refusal(pattern: string): TsonRegexSyntaxError {
+/** The refusal `parseIRegex` makes of `pattern`; fails where it makes none. */
+export function refusal(pattern: string): IRegexSyntaxError {
   try {
-    parseRegex(pattern);
+    parseIRegex(pattern);
   } catch (error) {
-    if (error instanceof TsonRegexSyntaxError) return error;
+    if (error instanceof IRegexSyntaxError) return error;
     throw error;
   }
   throw new Error(`expected '${pattern.slice(0, 80)}' to be refused`);

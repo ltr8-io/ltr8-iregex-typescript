@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseRegex } from '../src/regex/index.js';
-import { type CharClass, parseIRegex } from '../src/regex/parse.js';
-import { REGEX_CATEGORIES } from '../src/regex/regexCategory.js';
-import { type Random, onASmallStack, random } from './regex-helpers.js';
+import { parseIRegex } from '../src/index.js';
+import { type CharClass, parseTree } from '../src/parse.js';
+import { REGEX_CATEGORIES } from '../src/regexCategory.js';
+import { type Random, onASmallStack, random } from './helpers.js';
 
 const LEAVES = REGEX_CATEGORIES.filter((name) => name.length === 2);
 
@@ -85,7 +85,7 @@ describe('a compiled I-Regexp character class', () => {
   it('is compiled once however often a quantifier repeats it', () => {
     let members = '';
     for (let i = 0; i < 1000; i++) members += String.fromCodePoint(0x20000 + i);
-    const regex = parseRegex(`([${members}]?){99999}`);
+    const regex = parseIRegex(`([${members}]?){99999}`);
     expect(
       regex.matches(String.fromCodePoint(0x20000).repeat(3) + String.fromCodePoint(0x203e7)),
     ).toBe(true);
@@ -96,8 +96,8 @@ describe('a compiled I-Regexp character class', () => {
   it('of a million members matches on a small stack', () => {
     let body = '';
     for (let i = 0; i < 1_000_000; i++) body += String.fromCodePoint(0x10000 + 2 * (i % 500_000));
-    const members = parseRegex(`[${body}]`);
-    const others = parseRegex(`[^${body}]`);
+    const members = parseIRegex(`[${body}]`);
+    const others = parseIRegex(`[^${body}]`);
     onASmallStack(() => {
       for (const cp of [0x10000, 0x10000 + 2 * 250_000, 0x10000 + 2 * 499_999]) {
         expect(members.matches(String.fromCodePoint(cp))).toBe(true);
@@ -121,8 +121,8 @@ describe('a compiled I-Regexp character class', () => {
     let tested = 0;
     for (let c = 0; c < 2000; c++) {
       const pattern = randomClass(rnd);
-      const cc = parseIRegex(pattern) as CharClass;
-      const regex = parseRegex(pattern, source);
+      const cc = parseTree(pattern) as CharClass;
+      const regex = parseIRegex(pattern, source);
       const probes: number[] = [];
       for (const m of cc.members) {
         if (m.kind === 'literal') probes.push(m.codePoint - 1, m.codePoint, m.codePoint + 1);

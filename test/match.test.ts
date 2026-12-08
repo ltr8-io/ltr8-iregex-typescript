@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseRegex } from '../src/regex/index.js';
+import { parseIRegex } from '../src/index.js';
 
 function matches(pattern: string, input: string): boolean {
-  return parseRegex(pattern).matches(input);
+  return parseIRegex(pattern).matches(input);
 }
 
 /**
- * `Regex.matches`: full-match (whole-string) I-Regexp matching (RFC 9485 §3, XSD Boolean
+ * `IRegex.matches`: full-match (whole-string) I-Regexp matching (RFC 9485 §3, XSD Boolean
  * semantics). Covers the combinators and quantifiers, Unicode category and code-point handling,
  * I-Regexp's own quirks (anchors are literals, `.` excludes line terminators), and — the point
  * of a Thompson NFA / Pike VM — that a pattern which hangs a backtracking engine runs in linear
@@ -153,8 +153,8 @@ describe('I-Regexp matching (RFC 9485 §3)', () => {
     expect(matches('[\\t\\n]+', '\t\n\t')).toBe(true);
   });
 
-  it('reuses the compiled program across repeated calls to the same Regex', () => {
-    const regex = parseRegex('a{2,4}b');
+  it('reuses the compiled program across repeated calls to the same IRegex', () => {
+    const regex = parseIRegex('a{2,4}b');
     expect(regex.matches('aaab')).toBe(true);
     expect(regex.matches('ab')).toBe(false);
     expect(regex.matches('aaaab')).toBe(true);
@@ -163,8 +163,7 @@ describe('I-Regexp matching (RFC 9485 §3)', () => {
 
   it('runs in linear time on a pattern that hangs a backtracking engine', () => {
     // (a+)+b over a long run of 'a' with no 'b' is a classic catastrophic-backtracking case; a
-    // Thompson NFA / Pike VM decides it without exponential blow-up. This is the ReDoS-safety
-    // property WP9 exists to provide.
+    // Thompson NFA / Pike VM decides it without exponential blow-up.
     const input = 'a'.repeat(2000);
     const start = performance.now();
     expect(matches('(a+)+b', input)).toBe(false);

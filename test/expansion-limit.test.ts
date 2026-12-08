@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { parseRegex } from '../src/regex/index.js';
-import { MAX_INSTRUCTIONS, sizeOf } from '../src/regex/nfa.js';
-import { parseIRegex } from '../src/regex/parse.js';
-import { type Random, random, refusal } from './regex-helpers.js';
+import { parseIRegex } from '../src/index.js';
+import { MAX_INSTRUCTIONS, sizeOf } from '../src/nfa.js';
+import { parseTree } from '../src/parse.js';
+import { type Random, random, refusal } from './helpers.js';
 
 const TOO_LARGE = 'pattern expands to too many states to compile';
 
 /** The instructions `pattern` compiles to, the final accepting one included, capped one past the limit's successor. */
 function sized(pattern: string): number {
-  return sizeOf(parseIRegex(pattern)) + 1;
+  return sizeOf(parseTree(pattern)) + 1;
 }
 
 function randomPattern(rnd: Random, depth: number): string {
@@ -65,7 +65,7 @@ describe('the I-Regexp expansion limit', () => {
     'a{199996}|b', // an alternation adds a choice and a jump per branch but the last
     '[a-z]{199999}',
   ])('accepts a pattern at the limit: %s', (pattern) => {
-    const regex = parseRegex(pattern);
+    const regex = parseIRegex(pattern);
     expect(sized(pattern)).toBe(MAX_INSTRUCTIONS);
     expect(regex.matches('bbb')).toBe(false);
   });
@@ -110,7 +110,7 @@ describe('the I-Regexp expansion limit', () => {
   });
 
   it('compiles a repeat of zero to nothing however large its atom', () => {
-    const regex = parseRegex('x(a{1000000}){0}((a{1000}){1000}){0}');
+    const regex = parseIRegex('x(a{1000000}){0}((a{1000}){1000}){0}');
     expect(regex.matches('x')).toBe(true);
     expect(regex.matches('xa')).toBe(false);
   });
@@ -128,7 +128,7 @@ describe('the I-Regexp expansion limit', () => {
   ])(
     'repeats an atom that compiles to nothing at no cost: %s',
     (pattern) => {
-      const regex = parseRegex(pattern);
+      const regex = parseIRegex(pattern);
       expect(regex.matches(pattern.startsWith('x') ? 'x' : '')).toBe(true);
       expect(regex.matches('a')).toBe(false);
     },
@@ -136,13 +136,13 @@ describe('the I-Regexp expansion limit', () => {
   );
 
   it('charges a copy the instructions it adds, not the length of its atom', () => {
-    const regex = parseRegex(`(${'()'.repeat(100_000)}a){199998}`);
+    const regex = parseIRegex(`(${'()'.repeat(100_000)}a){199998}`);
     expect(regex.matches('a'.repeat(199_998))).toBe(true);
     expect(regex.matches('a'.repeat(199_997))).toBe(false);
   }, 10_000);
 
   it('matches a pattern at the limit without throwing', () => {
-    const regex = parseRegex('a{1,100000}');
+    const regex = parseIRegex('a{1,100000}');
     expect(regex.matches('a')).toBe(true);
     expect(regex.matches('a'.repeat(100_000))).toBe(true);
     expect(regex.matches('a'.repeat(100_001))).toBe(false);
@@ -161,7 +161,7 @@ describe('the I-Regexp expansion limit', () => {
     for (let i = 0; i < 2000; i++) {
       const pattern = randomPattern(rnd, 3);
       if (sized(pattern) <= MAX_INSTRUCTIONS) {
-        parseRegex(pattern).matches('ab');
+        parseIRegex(pattern).matches('ab');
         accepted++;
       } else {
         expect(refusal(pattern).description, pattern).toBe(TOO_LARGE);

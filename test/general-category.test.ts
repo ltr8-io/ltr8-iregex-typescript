@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseRegex } from '../src/regex/index.js';
-import { REGEX_CATEGORIES } from '../src/regex/regexCategory.js';
+import { parseIRegex } from '../src/index.js';
+import { REGEX_CATEGORIES } from '../src/regexCategory.js';
 
 /**
  * Every category RFC 9485's `IsCategory` admits, judged by the host against one code point of
@@ -21,8 +21,8 @@ describe('the I-Regexp general categories', () => {
   it('each match exactly their own code points', () => {
     expect(REGEX_CATEGORIES).toHaveLength(Object.keys(samples).length + 7);
     for (const category of REGEX_CATEGORIES) {
-      const within = parseRegex(`\\p{${category}}`);
-      const outside = parseRegex(`\\P{${category}}`);
+      const within = parseIRegex(`\\p{${category}}`);
+      const outside = parseIRegex(`\\P{${category}}`);
       for (const [name, codePoint] of Object.entries(samples)) {
         const member = name.startsWith(category);
         const input = String.fromCodePoint(codePoint);

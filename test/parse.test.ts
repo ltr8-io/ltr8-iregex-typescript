@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TsonRegexSyntaxError } from '../src/regex/errors.js';
-import { parseRegex } from '../src/regex/index.js';
+import { IRegexSyntaxError } from '../src/errors.js';
+import { parseIRegex } from '../src/index.js';
 import type {
   Alternation,
   AnyChar,
@@ -10,11 +10,11 @@ import type {
   Literal,
   Repeat,
   Sequence,
-} from '../src/regex/parse.js';
-import { parseIRegex } from '../src/regex/parse.js';
+} from '../src/parse.js';
+import { parseTree } from '../src/parse.js';
 
 /**
- * `parseIRegex`: parsing and subset-validating I-Regexp (RFC 9485 §3). Proves the interoperable
+ * `parseTree`: parsing and subset-validating I-Regexp (RFC 9485 §3). Proves the interoperable
  * subset is accepted, that constructs outside it (the whole point of the pin) are rejected, and
  * that a few AST shapes and I-Regexp's own semantic quirks (anchors are literals) come out right.
  * Where each refusal is reported is `regex-refusal-position.test.ts`'s.
@@ -55,7 +55,7 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
       '😀+', // a supplementary-plane code point is a single atom
     ];
     for (const pattern of valid) {
-      expect(() => parseIRegex(pattern), pattern).not.toThrow();
+      expect(() => parseTree(pattern), pattern).not.toThrow();
     }
   });
 
@@ -88,18 +88,18 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
       '\\p{L', // malformed
     ];
     for (const pattern of invalid) {
-      expect(() => parseIRegex(pattern), pattern).toThrow(TsonRegexSyntaxError);
+      expect(() => parseTree(pattern), pattern).toThrow(IRegexSyntaxError);
     }
   });
 
   it('treats ^ and $ as ordinary literal characters, never assertions', () => {
     // I-Regexp has no anchors (RFC 9485 §3.1's ABNF admits no anchor production at all).
-    expect(parseIRegex('^')).toEqual({
+    expect(parseTree('^')).toEqual({
       kind: 'literal',
       codePoint: 0x5e,
       position: 0,
     } satisfies Literal);
-    expect(parseIRegex('$')).toEqual({
+    expect(parseTree('$')).toEqual({
       kind: 'literal',
       codePoint: 0x24,
       position: 0,
@@ -107,7 +107,7 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
   });
 
   it('builds the expected AST shapes, each node at the position of its first code point', () => {
-    expect(parseIRegex('a{2,4}')).toEqual({
+    expect(parseTree('a{2,4}')).toEqual({
       kind: 'repeat',
       atom: { kind: 'literal', codePoint: 0x61, position: 0 },
       min: 2,
@@ -115,13 +115,13 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
       position: 1,
     } satisfies Repeat);
 
-    const alt = parseIRegex('ab|cd') as Alternation;
+    const alt = parseTree('ab|cd') as Alternation;
     expect(alt.kind).toBe('alternation');
     expect(alt.alternatives).toHaveLength(2);
     expect(alt.bars).toEqual([2]);
     expect((alt.alternatives[0] as Sequence).kind).toBe('sequence');
 
-    const cls = parseIRegex('[^a-z0]') as CharClass;
+    const cls = parseTree('[^a-z0]') as CharClass;
     expect(cls.kind).toBe('char-class');
     expect(cls.negated).toBe(true);
     expect(cls.members[0]).toEqual({
@@ -135,19 +135,19 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
       position: 5,
     } satisfies Literal);
 
-    expect((parseIRegex('x\\P{Nd}') as Sequence).pieces[1]).toEqual({
+    expect((parseTree('x\\P{Nd}') as Sequence).pieces[1]).toEqual({
       kind: 'category-escape',
       category: 'Nd',
       complement: true,
       position: 1,
     } satisfies CategoryEscape);
-    expect(parseIRegex('.')).toEqual({ kind: 'any-char', position: 0 } satisfies AnyChar);
-    expect(parseIRegex('\\n')).toEqual({
+    expect(parseTree('.')).toEqual({ kind: 'any-char', position: 0 } satisfies AnyChar);
+    expect(parseTree('\\n')).toEqual({
       kind: 'literal',
       codePoint: 0x0a,
       position: 0,
     } satisfies Literal);
-    expect(parseIRegex('[\\]\\-\\\\]')).toEqual({
+    expect(parseTree('[\\]\\-\\\\]')).toEqual({
       kind: 'char-class',
       negated: false,
       members: [
@@ -160,13 +160,13 @@ describe('I-Regexp parsing (RFC 9485 §3)', () => {
   });
 
   it('keeps the pattern as it was passed', () => {
-    expect(parseRegex('[A-Z]{3}-[0-9]{4}').pattern).toBe('[A-Z]{3}-[0-9]{4}');
+    expect(parseIRegex('[A-Z]{3}-[0-9]{4}').pattern).toBe('[A-Z]{3}-[0-9]{4}');
   });
 
   it('refuses a category name outside the 36 RFC 9485 admits', () => {
     // Checked at parse time, so a bad category is a syntax error, not a silently-empty match set.
-    expect(() => parseIRegex('\\p{Cs}')).toThrow(TsonRegexSyntaxError); // Cs (surrogate) is excluded
-    expect(() => parseIRegex('\\p{LC}')).toThrow(TsonRegexSyntaxError); // nor is Cased_Letter admitted
-    expect(() => parseIRegex('\\p{Greek}')).toThrow(TsonRegexSyntaxError);
+    expect(() => parseTree('\\p{Cs}')).toThrow(IRegexSyntaxError); // Cs (surrogate) is excluded
+    expect(() => parseTree('\\p{LC}')).toThrow(IRegexSyntaxError); // nor is Cased_Letter admitted
+    expect(() => parseTree('\\p{Greek}')).toThrow(IRegexSyntaxError);
   });
 });

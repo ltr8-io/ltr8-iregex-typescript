@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hostGeneralCategory } from '../src/regex/hostCategories.js';
-import { type Regex, parseRegex } from '../src/regex/index.js';
+import { hostGeneralCategory } from '../src/hostCategories.js';
+import { type IRegex, parseIRegex } from '../src/index.js';
 
 /** Every string over `alphabet` of at most `maxLength` characters. */
 function inputs(alphabet: string, maxLength: number): string[] {
@@ -19,7 +19,7 @@ function inputs(alphabet: string, maxLength: number): string[] {
  * the next match answering correctly. The patterns run on both the small and the large path.
  */
 describe('an I-Regexp match within a match', () => {
-  const other = parseRegex('(\\p{L}|[0-9]){0,70}');
+  const other = parseIRegex('(\\p{L}|[0-9]){0,70}');
 
   it.each([
     '(\\p{Lu}|[a-z])+[0-9]?',
@@ -28,10 +28,10 @@ describe('an I-Regexp match within a match', () => {
     '(\\p{Lu}|[a-z]){0,40}[0-9]?\\p{Ll}?',
     '(\\p{Lu}|[a-z]){0,300}[0-9]?\\p{Ll}?',
   ])('a source that matches within a match changes no answer: %s', (pattern) => {
-    const plain = parseRegex(pattern);
+    const plain = parseIRegex(pattern);
     let depth = 0;
-    const self: { regex?: Regex } = {};
-    self.regex = parseRegex(pattern, (cp) => {
+    const self: { regex?: IRegex } = {};
+    self.regex = parseIRegex(pattern, (cp) => {
       if (depth < 2) {
         depth++;
         try {
@@ -51,8 +51,8 @@ describe('an I-Regexp match within a match', () => {
   it.each(['(\\p{Lu}|[a-z])+[0-9]?', '\\p{Lu}[a-z]*|[a-z]\\p{Ll}{0,70}'])(
     'a match after the source throws answers correctly: %s',
     (pattern) => {
-      const plain = parseRegex(pattern);
-      const throwing = parseRegex(pattern, (cp) => {
+      const plain = parseIRegex(pattern);
+      const throwing = parseIRegex(pattern, (cp) => {
         if (cp === 0x21 /* ! */) {
           throw new TypeError('no table');
         }

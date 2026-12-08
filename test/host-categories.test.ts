@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hostGeneralCategory } from '../src/regex/hostCategories.js';
-import { parseRegex } from '../src/regex/index.js';
-import { REGEX_CATEGORIES } from '../src/regex/regexCategory.js';
+import { hostGeneralCategory } from '../src/hostCategories.js';
+import { parseIRegex } from '../src/index.js';
+import { REGEX_CATEGORIES } from '../src/regexCategory.js';
 
 const LEAVES = REGEX_CATEGORIES.filter((name) => name.length === 2);
 
@@ -69,10 +69,10 @@ describe("the host's general categories", () => {
           category.length === 2
             ? hostHas(category, codePoint)
             : LEAVES.some((leaf) => leaf.startsWith(category) && hostHas(leaf, codePoint));
-        expect(parseRegex(`\\p{${category}}`).matches(input), `${category} ${input}`).toBe(
+        expect(parseIRegex(`\\p{${category}}`).matches(input), `${category} ${input}`).toBe(
           expected,
         );
-        expect(parseRegex(`[\\P{${category}}]`).matches(input), `not ${category} ${input}`).toBe(
+        expect(parseIRegex(`[\\P{${category}}]`).matches(input), `not ${category} ${input}`).toBe(
           !expected,
         );
       }

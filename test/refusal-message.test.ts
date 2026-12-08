@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusal } from './regex-helpers.js';
+import { refusal } from './helpers.js';
 
 function escapeOf(codePoint: number): string {
   return `\\u${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;

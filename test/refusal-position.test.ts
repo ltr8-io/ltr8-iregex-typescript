@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusal } from './regex-helpers.js';
+import { refusal } from './helpers.js';
 
 /**
  * Every refusal the parser makes, each reported at the code-point index of the first code point

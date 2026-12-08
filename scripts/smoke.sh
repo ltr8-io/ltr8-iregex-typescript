@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Packs the library, installs the archive into a throwaway project, and loads it as an ES module
+# and as CommonJS. The tests run against src/, so nothing else finds an exports map wired wrong or
+# a file the archive leaves out.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+cd "$ROOT"
+test -f dist/index.js || { echo "smoke: run 'npm run build' first" >&2; exit 1; }
+ARCHIVE="$(npm pack --silent --pack-destination "$WORK")"
+
+cd "$WORK"
+npm init --yes >/dev/null
+npm install --silent --no-audit --no-fund "./$ARCHIVE"
+
+echo "==> zero dependencies"
+test "$(ls node_modules | grep -cv '^\.')" = "1" || { echo "smoke: the archive installed more than itself" >&2; ls node_modules >&2; exit 1; }
+
+cat > check.mjs <<'EOF'
+import { IRegexSyntaxError, parseIRegex } from '@ltr8/iregex';
+import { createRequire } from 'node:module';
+
+const sku = parseIRegex('[A-Z]{3}-[0-9]{4}');
+if (!sku.matches('ABC-1234') || sku.matches('ABC-1234 ')) throw new Error('ESM: wrong match');
+let refused;
+try {
+  parseIRegex('\\d{4}');
+} catch (error) {
+  refused = error;
+}
+if (!(refused instanceof IRegexSyntaxError) || refused.position !== 0) {
+  throw new Error('ESM: wrong refusal');
+}
+
+const cjs = createRequire(import.meta.url)('@ltr8/iregex');
+if (!cjs.parseIRegex('\\p{Lu}+').matches('ABC')) throw new Error('CommonJS: wrong match');
+if (Object.keys(cjs).sort().join() !== 'IRegexSyntaxError,parseIRegex') {
+  throw new Error(`CommonJS: exports ${Object.keys(cjs).join()}`);
+}
+EOF
+echo "==> loads as an ES module and as CommonJS"
+node check.mjs
+
+echo "==> carries its licence and notice"
+test -f node_modules/@ltr8/iregex/LICENSE
+test -f node_modules/@ltr8/iregex/NOTICE
+
+echo "smoke: OK"

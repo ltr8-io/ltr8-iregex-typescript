@@ -1,19 +1,15 @@
 /**
- * A native RFC 9485 (I-Regexp) engine.
+ * An implementation of I-Regexp, the interoperable regular expression format of RFC 9485.
  *
- * This subtree is a true leaf — it names no TSON type, carries no Unicode data and imports
- * nothing outside itself, which an `import-x/no-restricted-paths` zone enforces. That isolation
- * is deliberate: I-Regexp is an external standard, and the engine could reasonably become its own
- * package. `pattern/` is the rest of the package's only door to it, and what `@ltr8/tson/regex`
- * publishes.
+ * It names no type of any other library, carries no Unicode data and has no dependency.
  *
- * {@link parseRegex} validates a pattern against the RFC's grammar (`parse.ts`), rejecting
+ * {@link parseIRegex} validates a pattern against the RFC's grammar (`parse.ts`), rejecting
  * anything outside the interoperable subset — `\d`/`\w`/`\s`, character-class subtraction,
- * capture/back-references, lookaround, Unicode blocks, non-greedy quantifiers — as a
- * {@link TsonRegexSyntaxError}, no separate rejection pass needed, and compiles it (`nfa.ts`).
- * The resulting {@link Regex} matches in time linear in the input (`pike.ts` — no backtracking,
+ * capture/back-references, lookaround, Unicode blocks, non-greedy quantifiers — as an
+ * {@link IRegexSyntaxError}, no separate rejection pass needed, and compiles it (`nfa.ts`).
+ * The resulting {@link IRegex} matches in time linear in the input (`pike.ts` — no backtracking,
  * so no ReDoS). What is published is the pattern, the match and the refusal: the syntax tree and
- * the automaton are the engine's own.
+ * the automaton are the library's own.
  *
  * **A pattern is bounded where it is parsed, never where it is matched.** A bounded quantifier
  * repeats its atom when compiled, so `a{0,1000000}` or the nested `(a{1000}){1000}` would compile
@@ -31,21 +27,21 @@
  * category test can disagree with another conforming implementation judging by a different
  * Unicode release, for a code point reassigned between the two versions.
  */
-export { TsonRegexSyntaxError } from './errors.js';
+export { IRegexSyntaxError } from './errors.js';
 export type { GeneralCategorySource } from './regexCategory.js';
 
 import { hostGeneralCategory } from './hostCategories.js';
 import { compileNfa } from './nfa.js';
-import { parseIRegex } from './parse.js';
+import { parseTree } from './parse.js';
 import { matcherOf } from './pike.js';
 import type { GeneralCategorySource } from './regexCategory.js';
 
 /**
- * A parsed I-Regexp pattern (RFC 9485), ready to match input. Returned by {@link parseRegex};
+ * A parsed I-Regexp pattern (RFC 9485), ready to match input. Returned by {@link parseIRegex};
  * there is no other way to construct one, so `pattern` is always what actually parsed. It holds
  * nothing a match changes, so one may be matched from within another's match.
  */
-export interface Regex {
+export interface IRegex {
   /** The source pattern text this was parsed from. */
   readonly pattern: string;
   /**
@@ -61,20 +57,20 @@ export interface Regex {
 }
 
 /**
- * Parses `pattern` as I-Regexp (RFC 9485 §3) and compiles it, returning a {@link Regex} ready to
- * match. Every refusal a pattern can meet is met here: a `Regex` that was returned matches
- * without throwing a {@link TsonRegexSyntaxError}.
+ * Parses `pattern` as I-Regexp (RFC 9485 §3) and compiles it, returning an {@link IRegex} ready to
+ * match. Every refusal a pattern can meet is met here: an `IRegex` that was returned matches
+ * without throwing a {@link IRegexSyntaxError}.
  *
  * `generalCategory` judges `\p{..}` and `\P{..}`; the host's own Unicode data does where it is
  * absent. It lets a caller judge by the Unicode version it means.
  *
- * @throws TsonRegexSyntaxError if `pattern` is not valid I-Regexp, or passes the expansion or the
+ * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp, or passes the expansion or the
  *   nesting limit; `position` is a code-point index into `pattern`.
  */
-export function parseRegex(
+export function parseIRegex(
   pattern: string,
   generalCategory: GeneralCategorySource = hostGeneralCategory,
-): Regex {
-  const matches = matcherOf(compileNfa(parseIRegex(pattern), pattern, generalCategory));
+): IRegex {
+  const matches = matcherOf(compileNfa(parseTree(pattern), pattern, generalCategory));
   return { pattern, matches };
 }
