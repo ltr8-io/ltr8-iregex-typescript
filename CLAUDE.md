@@ -59,8 +59,11 @@ nothing.
 
 The `npm stage` commands need npm 11.15.0 or later.
 
-Version 1.0.0 carries no provenance. npm honours a trusted publisher only for a package that has a
-published version, so the owner staged that one, signed in. `npm trust list @ltr8/iregex` shows
+Version 1.0.0 carries no provenance: the owner staged it, signed in, the package having no trusted
+publisher then.
+
+A workflow with no trusted publisher fails its last step with E401, after a token exchange that
+answers "package not found" whether or not the package exists. `npm trust list @ltr8/iregex` shows
 the trusted publisher, and `npm trust github @ltr8/iregex --file release.yml --repo
 ltr8-io/ltr8-iregex-typescript --allow-stage-publish` makes it again.
 
