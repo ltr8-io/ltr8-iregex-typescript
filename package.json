@@ -4,6 +4,11 @@
   "type": "module",
   "sideEffects": false,
   "license": "Apache-2.0",
+  "author": {
+    "name": "David Ryan",
+    "email": "oobles@users.noreply.github.com",
+    "url": "https://litterat.io/"
+  },
   "description": "I-Regexp (RFC 9485): parses a pattern against the RFC's grammar and tests whether a whole string matches it, in linear time. Zero dependencies.",
   "keywords": [
     "i-regexp",
@@ -57,6 +62,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "tsup",
+    "prepack": "npm run build",
     "check:package": "publint && attw --pack . --profile node16",
     "smoke": "./scripts/smoke.sh"
   },

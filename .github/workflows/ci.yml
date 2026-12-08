@@ -10,13 +10,22 @@ permissions:
 
 jobs:
   build:
+    name: Node ${{ matrix.node }}
     runs-on: ubuntu-latest
+    strategy:
+      # Each Node answers `\p{..}` from its own Unicode data, so one failing says nothing of the
+      # other.
+      fail-fast: false
+      matrix:
+        # 24 is the oldest Node package.json admits. The other is the newest released line and moves
+        # with each release: the category tests must hold on its Unicode data too.
+        node: ['24', '26']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install dependencies

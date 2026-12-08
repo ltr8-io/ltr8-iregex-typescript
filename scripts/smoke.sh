@@ -9,12 +9,13 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 cd "$ROOT"
-test -f dist/index.js || { echo "smoke: run 'npm run build' first" >&2; exit 1; }
-ARCHIVE="$(npm pack --silent --pack-destination "$WORK")"
+# Packing builds first, and what the build prints shares stdout with the name npm prints, so the
+# archive is found in the directory and not read from the output.
+npm pack --silent --pack-destination "$WORK" >/dev/null
 
 cd "$WORK"
 npm init --yes >/dev/null
-npm install --silent --no-audit --no-fund "./$ARCHIVE"
+npm install --silent --no-audit --no-fund ./*.tgz
 
 echo "==> zero dependencies"
 test "$(ls node_modules | grep -cv '^\.')" = "1" || { echo "smoke: the archive installed more than itself" >&2; ls node_modules >&2; exit 1; }

@@ -33,10 +33,36 @@ npm run check:package    # publint + are-the-types-wrong
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
 
+CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line, each
+with its own Unicode data.
+
+Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
+at hand, never a `dist/` left from an earlier build.
+
 ## Releasing
 
-A release goes to npm, and once published a version is permanent: no step is taken without the
-owner's word for that version.
+A release goes to npm, and once published a version is permanent: no step here is taken without the
+owner's word for that version. No npm token is stored anywhere. `.github/workflows/release.yml` is
+the package's trusted publisher on npm, allowed to stage and nothing more, and staging publishes
+nothing.
+
+1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
+   (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
+2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
+   `package.json` states, or whose commit is not on `main`, runs the steps of the CI job, and ends
+   with `npm stage publish --provenance`. npm holds the version and shows it to nobody.
+3. The owner looks at what is held (`npm stage list @ltr8/iregex`, `npm stage download <stage-id>`)
+   and publishes it with `npm stage approve <stage-id>`, or on npmjs.com; either asks for the
+   owner's second factor. Nothing else publishes it. `npm stage reject <stage-id>` discards it, and
+   the version may then be staged again.
+
+The `npm stage` commands need npm 11.15.0 or later.
+
+npm configures a trusted publisher only on a package that exists, so the first version is staged
+by the owner, signed in, from a checkout of its tag (`npm stage publish --access public`), and
+carries no provenance. The trusted publisher is configured once that version is approved:
+`npm trust github @ltr8/iregex --file release.yml --repo ltr8-io/ltr8-iregex-typescript
+--allow-stage-publish`.
 
 ## Conventions
 
