@@ -77,16 +77,49 @@ build and the package see.
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
 
+## Shipping a change
+
+All work reaches `main` through a pull request, prose included: nothing is committed to `main`
+directly. `main` is protected, and takes only a pull request whose checks `Node 24` and `Node 26`
+passed. They are the CI job's names by its matrix, and the checks required move when the matrix
+does. A commit to a branch waits for nothing; only a release waits for the owner's word
+([Releasing](#releasing)).
+
+1. The work starts from the hub issue it serves, on a branch from an up-to-date `main`. Each commit
+   names the issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword (`Closes`,
+   `Fixes`), which would close it at the merge.
+2. Before the pull request is opened:
+   - `scripts/fetch-suite.sh`, then the whole of [Build](#build), every command in its order, on
+     Node 24 and on the newest Node line CI runs (`ci.yml`'s matrix), so that the conformance test
+     reads the suite at `SUITE_PIN` on each;
+   - for a fix, its test shown to fail without the fix;
+   - `README.md` kept true to what the change makes so, the [Invariants](#invariants) kept and each
+     still held by the test it names, and this file kept true;
+   - the hub's open issues swept for any the branch settles
+     (`gh issue list -R ltr8-io/ltr8-iregex`), each named by a commit.
+3. The pull request names each issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword,
+   and the hub issue links the pull request.
+4. A CI result is believed only once its commit is the pull request's head: the `headSha` of the
+   run (`gh run list --branch <branch> --json headSha,conclusion`) is the `headRefOid` of the pull
+   request (`gh pr view <n> --json headRefOid`).
+5. A pull request of code is assessed by an agent that did not write it, given the project and the
+   pull request and nothing else. A finding goes back to the writer, and the pull request is
+   assessed again. A pull request of documentation alone needs no assessment.
+6. The manager merges the pull request when its checks pass and its assessment is clean, with a
+   merge commit: `gh pr merge <n> --merge`.
+
 ## Releasing
 
-A release goes to npm, and once published a version is permanent: no step here is taken without the
-owner's word for that version. The version released is the project's, set at the hub, and every
-port releases it together (the hub's `CLAUDE.md`); a prerelease is this port's own. No npm token is
-stored anywhere. `.github/workflows/release.yml` is the package's trusted publisher on npm, allowed
-to stage and nothing more, and staging publishes nothing.
+A release goes to npm, and once published a version is permanent. A release waits for the owner's
+word for that version: its tag, and its publishing, which is the owner's own act. The version
+released is the project's, set at the hub, and every port releases it together, under the rules of
+the hub's `docs/releasing.md`; a prerelease is this port's own. No npm token is stored anywhere.
+`.github/workflows/release.yml` is the package's trusted publisher on npm, allowed to stage and
+nothing more, and staging publishes nothing.
 
-1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
-   (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
+1. A pull request sets the version to the release, in `package.json` and `package-lock.json` alike
+   (`npm version <version> --no-git-tag-version`), and once it is merged, its commit on `main` is
+   tagged `v<version>` on the owner's word for that version.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
    `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
    steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
