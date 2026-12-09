@@ -16,7 +16,8 @@ the RFC's grammar. It does not search within a string, capture groups or replace
 
 It is the TypeScript counterpart of the Java library
 [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and refuses and matches as that library
-does.
+does. Both are ports of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex).
 
 ## Requirements
 
@@ -265,6 +266,19 @@ npm run build            # tsup: ESM, CommonJS and declarations into dist/
 npm run check:package    # publint and are-the-types-wrong over the packed archive
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
+
+## Issues and contributions
+
+This library is the TypeScript port of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
+alike, and the same version number means the same behaviour in each.
+
+A problem with this library is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-iregex/issues). Pull requests are not accepted here: the
+ports must stay in conformance, so a change is made by the project across every port at once, from
+an issue at the hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-iregex/blob/main/CONTRIBUTING.md) gives the
+policy in full.
 
 ## Origin
 
