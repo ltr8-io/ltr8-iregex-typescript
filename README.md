@@ -14,10 +14,9 @@ It is not JavaScript's `RegExp`, and does not wrap it. `RegExp` accepts a large 
 matches some shared constructs differently and backtracks; this library refuses everything outside
 the RFC's grammar. It does not search within a string, capture groups or replace text.
 
-It is the TypeScript counterpart of the Java library
-[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and refuses and matches as that library
-does. Both are ports of the ltr8-iregex project, whose hub is
-[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex).
+It is the TypeScript port of ltr8-iregex, one library in several languages, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
+alike, by RFC 9485 and the project's conformance suite, and no port is the reference: the RFC is.
 
 ## Requirements
 
@@ -288,8 +287,7 @@ policy in full.
 `@ltr8/iregex` was written for [TSON](https://tson.io) (Typed Schema Object Notation), whose
 schemas constrain text with I-Regexp patterns. It was developed inside TSON's TypeScript
 implementation, [litterat/ltr8-io-tson-typescript](https://github.com/litterat/ltr8-io-tson-typescript),
-as a port of the Java library, and moved here with its history because it knows nothing of TSON
-and is useful without it.
+and moved here with its history because it knows nothing of TSON and is useful without it.
 
 ## Licence
 

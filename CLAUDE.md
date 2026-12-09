@@ -8,23 +8,42 @@ through a `\p{gc=..}` escape, there being no other way to ask.
 
 `README.md` is the account a consumer reads.
 
-This repository is a port of the ltr8-iregex project, managed from its hub, `../ltr8-iregex`
-(`ltr8-io/ltr8-iregex`), whose `CLAUDE.md` describes the flow across repositories. A change starts
-from an issue at the hub, which commits and pull requests reference as `ltr8-io/ltr8-iregex#N` and
-never close: the hub closes it once every port it names has released the fix. Issues are off in
-this repository, and third parties cannot open pull requests here. The version is the project's, in
-lockstep: the same number means the same behaviour in every port, and a release here is part of a
-release of every port, on the owner's word.
+This repository is the TypeScript port of the ltr8-iregex project, one library in several
+languages, managed from its hub, `../ltr8-iregex`
+([ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex)), whose `CLAUDE.md` describes the
+flow across repositories. The hub holds what every port shares:
 
-This is the TypeScript counterpart of the Java library
-[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and is written against it at
-`v1.0.0-4-ga773d6a`: it refuses what that library refuses, where it refuses it, and its tests are
-that library's tests.
+- the issues, for every port: this repository takes none and keeps no list of outstanding work;
+- `conformance/` — the conformance suite, whose cases (`conformance/cases/`)
+  `scripts/fetch-suite.sh` brings here at the commit `SUITE_PIN` names, and the differential
+  harness that compares the ports' answers;
+- `docs/differences.md` — the differences between ports that are deliberate;
+- `docs/surface.md` — each public name in each language;
+- `docs/adding-a-port.md` — how a port is added;
+- `docs/releasing.md` — the rules every release keeps.
 
-The library was developed as `src/regex/` of the TSON TypeScript implementation. A commit imported
-from there carries an `Imported-from:` trailer naming the original, and its message speaks of that
-repository's layout: `regex/` is `src/` here, and a test named `regex-<name>.test.ts` is
-`test/<name>.test.ts`.
+Three rules are the project's:
+
+- **No port is the reference; RFC 9485 is.** Every port refuses the same patterns at the same
+  position with the same description and message, and matches the same strings. Two ports that
+  differ are settled by reading the RFC, the reading quoted in the hub issue, and never by what
+  another port answers. The conformance suite finds a disagreement; it does not say which port is
+  wrong.
+- **A change starts from an issue at the hub**, which a commit and a pull request name as
+  `Refs ltr8-io/ltr8-iregex#N` and never close: an issue that names ports is closed at the hub,
+  when its fix is released in every port it names. Issues are off in this repository, and no pull
+  request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
+  once.
+- **The version is the project's.** The same `X.Y.Z` means the same behaviour in every port and
+  passing the conformance suite at the hub's tag `vX.Y.Z`, and a release is cut in every port
+  together, on the owner's word for that version. A prerelease is this port's own, `1.0.1-rc.0`,
+  and claims no alignment.
+
+The library was developed as `src/regex/` of the TSON TypeScript implementation, written beside the
+project's Java port, and against it at `v1.0.0-4-ga773d6a`: it refused what that library refused,
+where it refused it, and its tests were that library's tests. A commit imported from there carries
+an `Imported-from:` trailer naming the original, and its message speaks of that repository's
+layout: `regex/` is `src/` here, and a test named `regex-<name>.test.ts` is `test/<name>.test.ts`.
 
 ## Build
 
@@ -155,14 +174,20 @@ Each is easy to break silently; the test that holds it is named.
 - `matches` keeps nothing between calls: a category source may match from within a match
   (`reentrant-match.test.ts`).
 
-## Where this differs from the Java
+## Its design in TypeScript
 
-- A category source answers the two-letter alias (`'Lu'`) where the Java's answers a
-  `Character.getType` constant, JavaScript having no such constants.
-- Words are 32 bits where the Java's are 64, so the path that allocates no array covers 31
-  character tests where the Java's covers 63.
-- The Java's allocation test has no counterpart: a JavaScript host offers no count of what a call
-  allocates. Nor have its tests of `equals`, `hashCode`, `toString` and `null`, an `IRegex` here
-  being a plain object.
-- The small-stack tests use up the stack by recursion where the Java's start a thread with a stack
-  of a chosen size, so the share of the stack they leave varies by run.
+What follows is this port's own, chosen for the language; none of it changes what a pattern is
+refused for or what it matches. Where the ports differ on purpose, the project lists, each port
+against the others, at the hub's `docs/differences.md`; a difference is deliberate only when it is
+written down there.
+
+- A category source answers the two-letter alias (`'Lu'`), the Unicode Character Database's own
+  vocabulary, JavaScript having no constants for the general categories.
+- Words are 32 bits, what a JavaScript bitwise operation works on, so the path that allocates no
+  array covers 31 character tests.
+- No test counts what a match allocates: a JavaScript host offers no count of what a call
+  allocates. Nor is there a test of equality, hashing, a string form or `null`: an `IRegex` is a
+  plain object, whose members `surface.test.ts` holds.
+- The small-stack tests use up the stack by recursion, a JavaScript host offering no thread of a
+  chosen stack size, so the share of the stack they leave varies by run (`helpers.ts`'s
+  `onASmallStack`).

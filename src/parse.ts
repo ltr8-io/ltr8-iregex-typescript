@@ -493,8 +493,9 @@ export function parseTree(pattern: string): RegexNode {
     let value = 0;
     while (isDigit(current())) {
       value = value * 10 + (current() - 0x30);
-      // The reference's ceiling, the largest Java int. Sizes computed from a quantity stay exact
-      // in a double below it: the largest, 2^31 times the expansion limit, is under 2^53.
+      // The project's ceiling on a quantity, 2^31 - 1, refused past in every port. Sizes computed
+      // from a quantity stay exact in a double below it: the largest, 2^31 times the expansion
+      // limit, is under 2^53.
       if (value > 0x7fffffff) {
         throw error('quantifier is too large', start);
       }
