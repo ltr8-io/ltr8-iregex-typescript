@@ -82,16 +82,17 @@ at hand, never a `dist/` left from an earlier build.
 All work reaches `main` through a pull request, prose included: nothing is committed to `main`
 directly. `main` is protected: a change to it requires a pull request, and the checks `Node 24`
 and `Node 26` passed on it. They are the CI job's names by its matrix, and the checks required
-move when the matrix does. A commit to a branch waits for nothing; only a release waits for the owner's word
-([Releasing](#releasing)).
+move when the matrix does. A commit to a branch waits for nothing. What waits for the owner's word
+is a release, its tag and its publishing ([Releasing](#releasing)), and a change of this
+repository's settings, the checks `main` requires among them; nothing else does, and the word for
+one of these is not the word for the next.
 
 1. The work starts from the hub issue it serves, on a branch from an up-to-date `main`. Each commit
    names the issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword (`Closes`,
    `Fixes`), which would close it at the merge.
 2. Before the pull request is opened:
-   - `scripts/fetch-suite.sh`, then the whole of [Build](#build), every command in its order, on
-     Node 24 and on the newest Node line CI runs (`ci.yml`'s matrix), so that the conformance test
-     reads the suite at `SUITE_PIN` on each;
+   - the whole of [Build](#build), every command in its order, the fetch of the suite included, on
+     Node 24 and on the newest Node line CI runs (`ci.yml`'s matrix);
    - for a fix, its test shown to fail without the fix;
    - `README.md` kept true to what the change makes so, the [Invariants](#invariants) kept and each
      still held by the test it names, and this file kept true;
@@ -108,10 +109,22 @@ move when the matrix does. A commit to a branch waits for nothing; only a releas
 6. The manager merges the pull request with a merge commit, `gh pr merge <n> --merge`: one of code
    when its checks pass and its assessment is clean, one of documentation alone when its checks
    pass.
-7. The manager then deletes the merged branch: in the local clone first, by
-   `git switch main && git pull --ff-only && git branch -d <branch>`, and then on GitHub, by
-   `git push origin --delete <branch>`. A branch not merged is never deleted this way:
-   `git branch -d` refuses one, and the deletion on GitHub waits for it.
+7. The manager then deletes the merged branch, on GitHub and in the local clone, each only where
+   the list of branches merged into `origin/main` names it:
+
+   ```bash
+   git switch main && git pull --ff-only && git fetch --prune origin
+   if git branch -r --merged origin/main --format='%(refname:short)' |
+       grep -qx 'origin/<branch>'; then
+     git push origin --delete <branch>
+   fi
+   if git branch --merged origin/main --format='%(refname:short)' | grep -qx '<branch>'; then
+     git branch -d <branch>
+   fi
+   ```
+
+   A branch not merged is in neither list and stays. `git branch -d` alone is no guard: it judges
+   a branch that tracks its own pushed branch against that, not `main`, and deletes it unmerged.
 
 ## Releasing
 
