@@ -33,11 +33,12 @@ Three rules are the project's:
   `Refs ltr8-io/ltr8-iregex#N` and never close: an issue that names ports is closed at the hub,
   when its fix is released in every port it names. Issues are off in this repository, and no pull
   request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
-  once.
+  once. A change of prose alone, the README, this file or a comment, needs no issue and does not
+  move the project version; it goes through a pull request like any other.
 - **The version is the project's.** The same `X.Y.Z` means the same behaviour in every port and
   passing the conformance suite at the hub's tag `vX.Y.Z`, and a release is cut in every port
-  together, on the owner's word for that version. A prerelease is this port's own, `1.0.1-rc.0`,
-  and claims no alignment.
+  together, on the owner's word for that version. A prerelease is this port's own, spelled
+  `X.Y.Z-rc.N`, and claims no alignment.
 
 The library was developed as `src/regex/` of the TSON TypeScript implementation, written beside the
 project's Java port, and against it at `v1.0.0-4-ga773d6a`: it refused what that library refused,
@@ -89,7 +90,7 @@ one of these is not the word for the next.
 
 1. The work starts from the hub issue it serves, on a branch from an up-to-date `main`. Each commit
    names the issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword (`Closes`,
-   `Fixes`), which would close it at the merge.
+   `Fixes`), which would close it at the merge. A change of prose alone needs no issue.
 2. Before the pull request is opened:
    - the whole of [Build](#build), every command in its order, the fetch of the suite included, on
      Node 24 and on the newest Node line CI runs (`ci.yml`'s matrix);
