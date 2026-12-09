@@ -198,9 +198,10 @@ Each is easy to break silently; the test that holds it is named.
 - The builder walks each node once and makes a later copy of an atom by moving the first copy's
   instructions, never by walking it again, and skips the required copies of an atom that emits
   nothing: compiling costs the tree and the instructions, never a quantity
-  (`expansion-limit.test.ts`). Whether or not its atom emits anything, an optional copy costs its
-  `SPLIT` and an open quantity its loop's `SPLIT` and `JUMP`, counted as any atom's are: so
-  `(){0,2147483647}` is refused, `(){0,}` costs two instructions, and `(){2147483647}` none.
+  (`expansion-limit.test.ts`). An optional copy costs its `SPLIT` whether or not its atom emits
+  anything, counted as any atom's is: `(){0,199999}` and `(){7,199999}` fit, and `(){0,200000}`,
+  `(){1,200001}` and `(){0,2147483647}` are refused (`conformance.test.ts`, through the suite's
+  `quantifiers.ceiling.15` to `19`).
 - Nothing recurses over the pattern: the parser keeps its open groups on a heap stack, and sizing,
   finding the crossing and building iterate. A recursive walk would fail the small-stack tests
   (`nesting-limit.test.ts`, `helpers.ts`'s `onASmallStack`).
