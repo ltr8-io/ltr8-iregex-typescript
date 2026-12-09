@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   stage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +41,39 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not a commit of main"
             exit 1
           fi
+
+      # The last step needs `npm stage`, which npm 11.15.0 is the first to know. Nothing here
+      # installs an npm: the job stages with the one its Node brings. So an npm before that is
+      # refused here, before anything is installed or built, and not at the last step, on a
+      # command it does not know. The order is semver's: a prerelease precedes its release.
+      - name: Refuse an npm that cannot stage
+        run: |
+          needed=11.15.0
+          found="$(npm --version)"
+          number='(0|[1-9][0-9]*)'
+          version="^$number\.$number\.$number(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$"
+          if ! [[ "$found" =~ $version ]]; then
+            echo "::error::npm --version printed '$found', which is no version"
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+          prerelease="${BASH_REMATCH[4]}"
+          [[ "$needed" =~ $version ]]
+          if (( major != BASH_REMATCH[1] )); then
+            stages=$(( major > BASH_REMATCH[1] ))
+          elif (( minor != BASH_REMATCH[2] )); then
+            stages=$(( minor > BASH_REMATCH[2] ))
+          elif (( patch != BASH_REMATCH[3] )); then
+            stages=$(( patch > BASH_REMATCH[3] ))
+          else
+            # A prerelease of the version needed is before it.
+            stages=$(( ${#prerelease} == 0 ))
+          fi
+          if (( stages == 0 )); then
+            echo "::error::npm is $found, and npm stage needs npm $needed or later"
+            exit 1
+          fi
+          echo "npm $found can stage: npm stage needs npm $needed or later"
 
       - name: Install dependencies
         run: npm ci

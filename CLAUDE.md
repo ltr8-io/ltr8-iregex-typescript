@@ -8,23 +8,43 @@ through a `\p{gc=..}` escape, there being no other way to ask.
 
 `README.md` is the account a consumer reads.
 
-This repository is a port of the ltr8-iregex project, managed from its hub, `../ltr8-iregex`
-(`ltr8-io/ltr8-iregex`), whose `CLAUDE.md` describes the flow across repositories. A change starts
-from an issue at the hub, which commits and pull requests reference as `ltr8-io/ltr8-iregex#N` and
-never close: the hub closes it once every port it names has released the fix. Issues are off in
-this repository, and third parties cannot open pull requests here. The version is the project's, in
-lockstep: the same number means the same behaviour in every port, and a release here is part of a
-release of every port, on the owner's word.
+This repository is the TypeScript port of the ltr8-iregex project, one library in several
+languages, managed from its hub, `../ltr8-iregex`
+([ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex)), whose `CLAUDE.md` describes the
+flow across repositories. The hub holds what every port shares:
 
-This is the TypeScript counterpart of the Java library
-[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and is written against it at
-`v1.0.0-4-ga773d6a`: it refuses what that library refuses, where it refuses it, and its tests are
-that library's tests.
+- the issues, for every port: this repository takes none and keeps no list of outstanding work;
+- `conformance/` — the conformance suite, whose cases (`conformance/cases/`)
+  `scripts/fetch-suite.sh` brings here at the commit `SUITE_PIN` names, and the differential
+  harness that compares the ports' answers;
+- `docs/differences.md` — the differences between ports that are deliberate;
+- `docs/surface.md` — each public name in each language;
+- `docs/adding-a-port.md` — how a port is added;
+- `docs/releasing.md` — the rules every release keeps.
 
-The library was developed as `src/regex/` of the TSON TypeScript implementation. A commit imported
-from there carries an `Imported-from:` trailer naming the original, and its message speaks of that
-repository's layout: `regex/` is `src/` here, and a test named `regex-<name>.test.ts` is
-`test/<name>.test.ts`.
+Three rules are the project's:
+
+- **No port is the reference; RFC 9485 is.** Every port refuses the same patterns at the same
+  position with the same description and message, and matches the same strings. Two ports that
+  differ are settled by reading the RFC, the reading quoted in the hub issue, and never by what
+  another port answers. The conformance suite finds a disagreement; it does not say which port is
+  wrong.
+- **A change starts from an issue at the hub**, which a commit and a pull request name as
+  `Refs ltr8-io/ltr8-iregex#N` and never close: an issue that names ports is closed at the hub,
+  when its fix is released in every port it names. Issues are off in this repository, and no pull
+  request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
+  once. A change of prose alone, the README, this file or a comment, needs no issue and does not
+  move the project version; it goes through a pull request like any other.
+- **The version is the project's.** The same `X.Y.Z` means the same behaviour in every port and
+  passing the conformance suite at the hub's tag `vX.Y.Z`, and a release is cut in every port
+  together, on the owner's word for that version. A prerelease is this port's own, spelled
+  `X.Y.Z-rc.N`, and claims no alignment.
+
+The library was developed as `src/regex/` of the TSON TypeScript implementation, written beside the
+project's Java port, and against it at `v1.0.0-4-ga773d6a`: it refused what that library refused,
+where it refused it, and its tests were that library's tests. A commit imported from there carries
+an `Imported-from:` trailer naming the original, and its message speaks of that repository's
+layout: `regex/` is `src/` here, and a test named `regex-<name>.test.ts` is `test/<name>.test.ts`.
 
 ## Build
 
@@ -58,26 +78,81 @@ build and the package see.
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
 
+## Shipping a change
+
+All work reaches `main` through a pull request, prose included: nothing is committed to `main`
+directly. `main` is protected: a change to it requires a pull request, and the checks `Node 24`
+and `Node 26` passed on it. They are the CI job's names by its matrix, and the checks required
+move when the matrix does. A commit to a branch waits for nothing. What waits for the owner's word
+is a release, its tag and its publishing ([Releasing](#releasing)), and a change of this
+repository's settings, the checks `main` requires among them; nothing else does, and the word for
+one of these is not the word for the next.
+
+1. The work starts from the hub issue it serves, on a branch from an up-to-date `main`. Each commit
+   names the issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword (`Closes`,
+   `Fixes`), which would close it at the merge. A change of prose alone needs no issue.
+2. Before the pull request is opened:
+   - the whole of [Build](#build), every command in its order, the fetch of the suite included, on
+     Node 24 and on the newest Node line CI runs (`ci.yml`'s matrix);
+   - for a fix, its test shown to fail without the fix;
+   - `README.md` kept true to what the change makes so, the [Invariants](#invariants) kept and each
+     still held by the test it names, and this file kept true;
+   - the hub's open issues swept for any the branch settles
+     (`gh issue list -R ltr8-io/ltr8-iregex`), each named by a commit.
+3. The pull request names each issue as `Refs ltr8-io/ltr8-iregex#N`, never with a closing keyword,
+   and the hub issue links the pull request.
+4. A CI result is believed only once its commit is the pull request's head: the `headSha` of the
+   run (`gh run list --branch <branch> --json headSha,conclusion`) is the `headRefOid` of the pull
+   request (`gh pr view <n> --json headRefOid`).
+5. A pull request of code is assessed by an agent that did not write it, given the project and the
+   pull request and nothing else. A finding goes back to the writer, and the pull request is
+   assessed again. A pull request of documentation alone needs no assessment.
+6. The manager merges the pull request with a merge commit, `gh pr merge <n> --merge`: one of code
+   when its checks pass and its assessment is clean, one of documentation alone when its checks
+   pass.
+7. The manager then deletes the merged branch, on GitHub and in the local clone, each only where
+   the list of branches merged into `origin/main` names it:
+
+   ```bash
+   git switch main && git pull --ff-only && git fetch --prune origin
+   if git branch -r --merged origin/main --format='%(refname:short)' |
+       grep -qx 'origin/<branch>'; then
+     git push origin --delete <branch>
+   fi
+   if git branch --merged origin/main --format='%(refname:short)' | grep -qx '<branch>'; then
+     git branch -d <branch>
+   fi
+   ```
+
+   A branch not merged is in neither list and stays. `git branch -d` alone is no guard: it judges
+   a branch that tracks its own pushed branch against that, not `main`, and deletes it unmerged.
+
 ## Releasing
 
-A release goes to npm, and once published a version is permanent: no step here is taken without the
-owner's word for that version. The version released is the project's, set at the hub, and every
-port releases it together (the hub's `CLAUDE.md`); a prerelease is this port's own. No npm token is
-stored anywhere. `.github/workflows/release.yml` is the package's trusted publisher on npm, allowed
-to stage and nothing more, and staging publishes nothing.
+A release goes to npm, and once published a version is permanent. A release waits for the owner's
+word for that version: its tag, and its publishing, which is the owner's own act. The version
+released is the project's, set at the hub, and every port releases it together, under the rules of
+the hub's `docs/releasing.md`; a prerelease is this port's own. No npm token is stored anywhere.
+`.github/workflows/release.yml` is the package's trusted publisher on npm, allowed to stage and
+nothing more, and staging publishes nothing.
 
-1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
-   (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
+1. A pull request sets the version to the release, in `package.json` and `package-lock.json` alike
+   (`npm version <version> --no-git-tag-version`), and once it is merged, its commit on `main` is
+   tagged `v<version>` on the owner's word for that version.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
-   `package.json` states, or whose commit is not on `main`, runs the steps of the CI job, and ends
-   with `npm stage publish --provenance`, under the tag `latest`, or `next` for a prerelease. npm
-   holds the version and shows it to nobody.
+   `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
+   steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
+   `next` for a prerelease. npm holds the version and shows it to nobody.
 3. The owner looks at what is held (`npm stage list @ltr8/iregex`, `npm stage download <stage-id>`)
    and publishes it with `npm stage approve <stage-id>`, or on npmjs.com; either asks for the
    owner's second factor. Nothing else publishes it. `npm stage reject <stage-id>` discards it, and
    the version may then be staged again.
 
-The `npm stage` commands need npm 11.15.0 or later.
+The `npm stage` commands need npm 11.15.0 or later, the first version that has them. The workflow
+installs no npm and stages with the one its Node brings, so it states the same number (`needed`, in
+the step "Refuse an npm that cannot stage") and stops before it installs or builds anything where
+that npm is older. The order is semver's: a prerelease of 11.15.0 is refused, a prerelease
+preceding its release, and 11.9.0 is older than 11.15.0.
 
 Version 1.0.0 carries no provenance: the owner staged it, signed in, the package having no trusted
 publisher then.
@@ -121,8 +196,12 @@ Each is easy to break silently; the test that holds it is named.
   `IRegexSyntaxError`. `sizeOf` and the builder count alike, which `compileNfa` checks on every
   pattern (`expansion-limit.test.ts`).
 - The builder walks each node once and makes a later copy of an atom by moving the first copy's
-  instructions, never by walking it again, and skips the copies of an atom that emits nothing:
-  compiling costs the tree and the instructions, never a quantity (`expansion-limit.test.ts`).
+  instructions, never by walking it again, and skips the required copies of an atom that emits
+  nothing: compiling costs the tree and the instructions, never a quantity
+  (`expansion-limit.test.ts`). An optional copy costs its `SPLIT` whether or not its atom emits
+  anything, counted as any atom's is: `(){0,199999}` and `(){7,199999}` fit, and `(){0,200000}`,
+  `(){1,200001}` and `(){0,2147483647}` are refused (`conformance.test.ts`, through the suite's
+  `quantifiers.ceiling.15` to `19`).
 - Nothing recurses over the pattern: the parser keeps its open groups on a heap stack, and sizing,
   finding the crossing and building iterate. A recursive walk would fail the small-stack tests
   (`nesting-limit.test.ts`, `helpers.ts`'s `onASmallStack`).
@@ -148,14 +227,20 @@ Each is easy to break silently; the test that holds it is named.
 - `matches` keeps nothing between calls: a category source may match from within a match
   (`reentrant-match.test.ts`).
 
-## Where this differs from the Java
+## Its design in TypeScript
 
-- A category source answers the two-letter alias (`'Lu'`) where the Java's answers a
-  `Character.getType` constant, JavaScript having no such constants.
-- Words are 32 bits where the Java's are 64, so the path that allocates no array covers 31
-  character tests where the Java's covers 63.
-- The Java's allocation test has no counterpart: a JavaScript host offers no count of what a call
-  allocates. Nor have its tests of `equals`, `hashCode`, `toString` and `null`, an `IRegex` here
-  being a plain object.
-- The small-stack tests use up the stack by recursion where the Java's start a thread with a stack
-  of a chosen size, so the share of the stack they leave varies by run.
+What follows is this port's own, chosen for the language; none of it changes what a pattern is
+refused for or what it matches. Where the ports differ on purpose, the project lists, each port
+against the others, at the hub's `docs/differences.md`; a difference is deliberate only when it is
+written down there.
+
+- A category source answers the two-letter alias (`'Lu'`), the Unicode Character Database's own
+  vocabulary, JavaScript having no constants for the general categories.
+- Words are 32 bits, what a JavaScript bitwise operation works on, so the path that allocates no
+  array covers 31 character tests.
+- No test counts what a match allocates: a JavaScript host offers no count of what a call
+  allocates. Nor is there a test of equality, hashing, a string form or `null`: an `IRegex` is a
+  plain object, whose members `surface.test.ts` holds.
+- The small-stack tests use up the stack by recursion, a JavaScript host offering no thread of a
+  chosen stack size, so the share of the stack they leave varies by run (`helpers.ts`'s
+  `onASmallStack`).

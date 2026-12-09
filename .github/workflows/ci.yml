@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     name: Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       # Each Node answers `\p{..}` from its own Unicode data, so one failing says nothing of the
       # other.
