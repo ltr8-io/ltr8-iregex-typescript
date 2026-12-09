@@ -25,7 +25,7 @@
     "url": "git+https://github.com/ltr8-io/ltr8-iregex-typescript.git"
   },
   "bugs": {
-    "url": "https://github.com/ltr8-io/ltr8-iregex-typescript/issues"
+    "url": "https://github.com/ltr8-io/ltr8-iregex/issues"
   },
   "publishConfig": {
     "access": "public"

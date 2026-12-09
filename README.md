@@ -16,7 +16,8 @@ the RFC's grammar. It does not search within a string, capture groups or replace
 
 It is the TypeScript counterpart of the Java library
 [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and refuses and matches as that library
-does.
+does. Both are ports of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex).
 
 ## Requirements
 
@@ -266,6 +267,20 @@ npm run check:package    # publint and are-the-types-wrong over the packed archi
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
 
+## Issues and contributions
+
+This library is the TypeScript port of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
+alike, and the same version number means the same behaviour in each. The project's documentation
+is published at https://ltr8.io.
+
+A problem with this library is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-iregex/issues). Pull requests are not accepted here: the
+ports must stay in conformance, so a change is made by the project across every port at once, from
+an issue at the hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-iregex/blob/main/CONTRIBUTING.md) gives the
+policy in full.
+
 ## Origin
 
 `@ltr8/iregex` was written for [TSON](https://tson.io) (Typed Schema Object Notation), whose
@@ -275,6 +290,8 @@ as a port of the Java library, and moved here with its history because it knows 
 and is useful without it.
 
 ## Licence
+
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
 Apache License 2.0; see [LICENSE](LICENSE).
 

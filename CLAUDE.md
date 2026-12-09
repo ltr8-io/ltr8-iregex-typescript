@@ -8,6 +8,14 @@ through a `\p{gc=..}` escape, there being no other way to ask.
 
 `README.md` is the account a consumer reads.
 
+This repository is a port of the ltr8-iregex project, managed from its hub, `../ltr8-iregex`
+(`ltr8-io/ltr8-iregex`), whose `CLAUDE.md` describes the flow across repositories. A change starts
+from an issue at the hub, which commits and pull requests reference as `ltr8-io/ltr8-iregex#N` and
+never close: the hub closes it once every port it names has released the fix. Issues are off in
+this repository, and third parties cannot open pull requests here. The version is the project's, in
+lockstep: the same number means the same behaviour in every port, and a release here is part of a
+release of every port, on the owner's word.
+
 This is the TypeScript counterpart of the Java library
 [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and is written against it at
 `v1.0.0-4-ga773d6a`: it refuses what that library refuses, where it refuses it, and its tests are
@@ -42,9 +50,10 @@ at hand, never a `dist/` left from an earlier build.
 ## Releasing
 
 A release goes to npm, and once published a version is permanent: no step here is taken without the
-owner's word for that version. No npm token is stored anywhere. `.github/workflows/release.yml` is
-the package's trusted publisher on npm, allowed to stage and nothing more, and staging publishes
-nothing.
+owner's word for that version. The version released is the project's, set at the hub, and every
+port releases it together (the hub's `CLAUDE.md`); a prerelease is this port's own. No npm token is
+stored anywhere. `.github/workflows/release.yml` is the package's trusted publisher on npm, allowed
+to stage and nothing more, and staging publishes nothing.
 
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
    (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
