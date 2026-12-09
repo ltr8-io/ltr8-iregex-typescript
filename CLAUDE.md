@@ -80,9 +80,9 @@ at hand, never a `dist/` left from an earlier build.
 ## Shipping a change
 
 All work reaches `main` through a pull request, prose included: nothing is committed to `main`
-directly. `main` is protected, and takes only a pull request whose checks `Node 24` and `Node 26`
-passed. They are the CI job's names by its matrix, and the checks required move when the matrix
-does. A commit to a branch waits for nothing; only a release waits for the owner's word
+directly. `main` is protected: a change to it requires a pull request, and the checks `Node 24`
+and `Node 26` passed on it. They are the CI job's names by its matrix, and the checks required
+move when the matrix does. A commit to a branch waits for nothing; only a release waits for the owner's word
 ([Releasing](#releasing)).
 
 1. The work starts from the hub issue it serves, on a branch from an up-to-date `main`. Each commit
@@ -105,8 +105,13 @@ does. A commit to a branch waits for nothing; only a release waits for the owner
 5. A pull request of code is assessed by an agent that did not write it, given the project and the
    pull request and nothing else. A finding goes back to the writer, and the pull request is
    assessed again. A pull request of documentation alone needs no assessment.
-6. The manager merges the pull request when its checks pass and its assessment is clean, with a
-   merge commit: `gh pr merge <n> --merge`.
+6. The manager merges the pull request with a merge commit, `gh pr merge <n> --merge`: one of code
+   when its checks pass and its assessment is clean, one of documentation alone when its checks
+   pass.
+7. The manager then deletes the merged branch: in the local clone first, by
+   `git switch main && git pull --ff-only && git branch -d <branch>`, and then on GitHub, by
+   `git push origin --delete <branch>`. A branch not merged is never deleted this way:
+   `git branch -d` refuses one, and the deletion on GitHub waits for it.
 
 ## Releasing
 
