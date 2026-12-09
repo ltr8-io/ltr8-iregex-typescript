@@ -30,11 +30,11 @@ Three rules are the project's:
   another port answers. The conformance suite finds a disagreement; it does not say which port is
   wrong.
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
-  `Refs ltr8-io/ltr8-iregex#N` and never close: an issue that names ports is closed at the hub,
-  when its fix is released in every port it names. Issues are off in this repository, and no pull
-  request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
-  once. A change of prose alone, the README, this file or a comment, needs no issue and does not
-  move the project version; it goes through a pull request like any other.
+  `Refs ltr8-io/ltr8-iregex#N` and never close: the hub closes an issue, by the rule of its
+  `CLAUDE.md`, Issues. Issues are off in this repository, and no pull request is taken from outside
+  the project (`CONTRIBUTING.md`): a change is made in every port at once. A change of prose alone,
+  the README, this file or a comment, needs no issue and does not move the project version; it
+  goes through a pull request like any other.
 - **The version is the project's.** The same `X.Y.Z` means the same behaviour in every port and
   passing the conformance suite at the hub's tag `vX.Y.Z`, and a release is cut in every port
   together, on the owner's word for that version. A prerelease is this port's own, spelled
