@@ -116,9 +116,12 @@ describe('the I-Regexp expansion limit', () => {
   });
 
   /**
-   * An atom that compiles to nothing is repeated at no cost however large its quantity, and an
-   * atom holding many that compile to nothing costs its instructions per copy, not its length.
-   * Neither pattern finishes where the builder walks the atom once per copy.
+   * The copies a quantity requires of an atom that compiles to nothing cost nothing however many
+   * they are, so an exact quantity and an open one add nothing. An optional copy costs its choice
+   * whether or not its atom compiles to anything, so `(){0,2147483647}` is refused as any atom's
+   * would be (the conformance suite's `quantifiers` family). An atom holding many that compile to
+   * nothing costs its instructions per copy, not its length. None of these patterns finishes where
+   * the builder walks the atom once per copy.
    */
   it.each([
     '(){2147483647}',
