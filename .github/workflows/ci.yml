@@ -40,6 +40,10 @@ jobs:
       - name: Format
         run: npm run format:check
 
+      # The conformance test reads the suite at the commit SUITE_PIN names, and fails without it.
+      - name: Fetch the conformance suite
+        run: ./scripts/fetch-suite.sh
+
       # The tests of a category run on this runner's own Unicode data, whichever version it carries.
       - name: Test
         run: npm test

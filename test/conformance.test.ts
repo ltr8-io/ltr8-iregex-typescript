@@ -1,0 +1,478 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, describe, it } from 'vitest';
+import { IRegexSyntaxError, parseIRegex } from '../src/index.js';
+import type { GeneralCategorySource, IRegex } from '../src/index.js';
+
+/*
+ * The reader of the project's conformance suite: the hub's conformance/cases/ at the commit
+ * SUITE_PIN names, which scripts/fetch-suite.sh brings into .suite/. Its contract is that
+ * directory's README.md, and nothing else: a case is never adjusted here to fit the library, and
+ * a case the library fails is a defect of the library or of the case, either an issue at the hub.
+ *
+ * Each file is one test, so that a report names a test for each family and not one for each of
+ * thousands of cases, and a failing test names every case of its file that failed, with what
+ * differed.
+ */
+
+const ROOT = join(import.meta.dirname, '..');
+const PIN = readFileSync(join(ROOT, 'SUITE_PIN'), 'utf8').trim();
+const SUITE = join(ROOT, '.suite');
+const CASES = join(SUITE, 'cases');
+
+/** Why `.suite/` cannot be read as the suite SUITE_PIN names, or `undefined` when it can. */
+function unfetched(): string | undefined {
+  const fetch = 'Run scripts/fetch-suite.sh to fetch it.';
+  if (!existsSync(join(SUITE, 'PIN')) || !existsSync(CASES)) {
+    return `.suite/ does not hold the conformance suite. ${fetch}`;
+  }
+  const held = readFileSync(join(SUITE, 'PIN'), 'utf8').trim();
+  if (held !== PIN) {
+    return `.suite/ holds the conformance suite at ${held}, and SUITE_PIN names ${PIN}. ${fetch}`;
+  }
+  return undefined;
+}
+
+interface Refused {
+  readonly kind: 'refused';
+  readonly description: string;
+  readonly position: number;
+  readonly message: string;
+}
+
+interface Accepted {
+  readonly kind: 'accepted';
+  readonly matches: readonly string[];
+  readonly rejects: readonly string[];
+}
+
+interface Case {
+  readonly id: string;
+  readonly pattern: string;
+  readonly shared: boolean;
+  readonly verdict: Refused | Accepted;
+}
+
+interface SuiteFile {
+  readonly name: string;
+  readonly cases: readonly Case[];
+  /** What in the file the README does not describe; a file with any is not judged. */
+  readonly faults: string[];
+}
+
+interface Suite {
+  readonly files: readonly SuiteFile[];
+  /** Every fault of the suite, each file's included, each naming its file. */
+  readonly faults: readonly string[];
+}
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A JSON value, or a text, shown on one line of printable ASCII and cut to a readable length. */
+function show(value: unknown): string {
+  // JSON.stringify answers undefined, whatever its declared type, for a value JSON cannot hold.
+  const shown = (value === undefined ? 'undefined' : JSON.stringify(value)).replace(
+    /[^\x20-\x7e]/g,
+    (unit) => `\\u${unit.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
+  );
+  return shown.length > 100 ? `${shown.slice(0, 100)}...` : shown;
+}
+
+function hex(codePoint: number): string {
+  return `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;
+}
+
+/** Faults for each key of `object` the README does not name, and for each it requires and lacks. */
+function keyFaults(
+  object: Json,
+  where: string,
+  required: readonly string[],
+  optional: readonly string[] = [],
+): string[] {
+  const faults: string[] = [];
+  for (const key of Object.keys(object)) {
+    if (!required.includes(key) && !optional.includes(key)) {
+      faults.push(`${where} has the key ${show(key)}, which the README does not name`);
+    }
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(object, key)) faults.push(`${where} lacks the key ${show(key)}`);
+  }
+  return faults;
+}
+
+/**
+ * The keys that appear twice in one object of `text`, which is valid JSON. `JSON.parse` keeps the
+ * last of them silently, so a case could otherwise carry two patterns and be judged by one.
+ */
+function repeatedKeys(text: string): string[] {
+  const repeated: string[] = [];
+  // For each open container, the keys an object has shown so far, or null for an array.
+  const open: (Set<string> | null)[] = [];
+  let atKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const keys = open.at(-1);
+      if (atKey && keys) {
+        const key = JSON.parse(text.slice(i, end + 1)) as string;
+        if (keys.has(key)) {
+          const line = text.slice(0, i).split('\n').length;
+          repeated.push(`line ${String(line)} has the key ${show(key)} twice in one object`);
+        }
+        keys.add(key);
+      }
+      atKey = false;
+      i = end;
+    } else if (c === '{') {
+      open.push(new Set());
+      atKey = true;
+    } else if (c === '[') {
+      open.push(null);
+    } else if (c === '}' || c === ']') {
+      open.pop();
+    } else if (c === ',') {
+      atKey = open.at(-1) instanceof Set;
+    }
+  }
+  return repeated;
+}
+
+/** Matches a lone surrogate: with the `u` flag, a well-formed pair is one code point, not two. */
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
+
+const isSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdfff;
+const isHigh = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+const isLow = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
+
+/** The text a text value denotes, or `undefined` with a fault where it is no text value. */
+function textOf(value: unknown, where: string, faults: string[]): string | undefined {
+  if (typeof value === 'string') {
+    if (LONE_SURROGATE.test(value)) {
+      faults.push(`${where} is a string holding a lone surrogate, which must be an array`);
+      return undefined;
+    }
+    return value;
+  }
+  if (!Array.isArray(value)) {
+    faults.push(`${where} is ${show(value)}, neither a string nor an array of code points`);
+    return undefined;
+  }
+  const units: string[] = [];
+  let lone = false;
+  for (const [index, codePoint] of value.entries()) {
+    if (typeof codePoint !== 'number' || !Number.isInteger(codePoint) || codePoint < 0) {
+      faults.push(`${where}[${String(index)}] is ${show(codePoint)}, not a code point`);
+      return undefined;
+    }
+    if (codePoint > 0x10ffff) {
+      faults.push(`${where}[${String(index)}] is ${String(codePoint)}, beyond U+10FFFF`);
+      return undefined;
+    }
+    const next: unknown = value[index + 1];
+    if (isHigh(codePoint) && typeof next === 'number' && isLow(next)) {
+      faults.push(`${where}[${String(index)}] is a high surrogate followed by a low one`);
+      return undefined;
+    }
+    lone ||= isSurrogate(codePoint);
+    units.push(String.fromCodePoint(codePoint));
+  }
+  if (!lone) {
+    faults.push(`${where} is an array holding no lone surrogate, which must be a string`);
+    return undefined;
+  }
+  return units.join('');
+}
+
+const NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
+
+function caseOf(value: unknown, where: string, family: string, faults: string[]): Case | undefined {
+  if (!isObject(value)) {
+    faults.push(`${where} is ${show(value)}, not an object`);
+    return undefined;
+  }
+  const before = faults.length;
+  const { id } = value;
+  if (typeof id === 'string') {
+    where = `${where} (${id})`;
+    if (!id.startsWith(`${family}.`) || !NAME.test(id.slice(family.length + 1))) {
+      faults.push(`${where} has an id not of the form ${family}.NAME`);
+    }
+  } else if (Object.hasOwn(value, 'id')) {
+    faults.push(`${where} has the id ${show(id)}, not a string`);
+  }
+  faults.push(...keyFaults(value, where, ['id', 'pattern'], ['categories', 'refused', 'accepted']));
+  const pattern = Object.hasOwn(value, 'pattern')
+    ? textOf(value.pattern, `${where}.pattern`, faults)
+    : undefined;
+  const shared = Object.hasOwn(value, 'categories');
+  if (shared && value.categories !== 'shared') {
+    faults.push(`${where} has the categories ${show(value.categories)}, not "shared"`);
+  }
+  const refused = Object.hasOwn(value, 'refused');
+  const accepted = Object.hasOwn(value, 'accepted');
+  if (refused === accepted) {
+    faults.push(`${where} holds ${refused ? 'both' : 'neither'} of "refused" and "accepted"`);
+    return undefined;
+  }
+  let verdict: Refused | Accepted | undefined;
+  if (refused) {
+    const outcome = value.refused;
+    if (!isObject(outcome)) {
+      faults.push(`${where}.refused is ${show(outcome)}, not an object`);
+      return undefined;
+    }
+    faults.push(...keyFaults(outcome, `${where}.refused`, ['description', 'position', 'message']));
+    const { description, position, message } = outcome;
+    if (typeof description !== 'string' && Object.hasOwn(outcome, 'description')) {
+      faults.push(`${where}.refused.description is ${show(description)}, not a string`);
+    }
+    if (typeof message !== 'string' && Object.hasOwn(outcome, 'message')) {
+      faults.push(`${where}.refused.message is ${show(message)}, not a string`);
+    }
+    // A position is a code-point index, so a negative or fractional one is of the wrong kind.
+    if (!Number.isSafeInteger(position) && Object.hasOwn(outcome, 'position')) {
+      faults.push(`${where}.refused.position is ${show(position)}, not an integer`);
+    } else if (typeof position === 'number' && position < 0) {
+      faults.push(`${where}.refused.position is ${String(position)}, not an index`);
+    }
+    if (
+      typeof description === 'string' &&
+      typeof position === 'number' &&
+      typeof message === 'string'
+    ) {
+      verdict = { kind: 'refused', description, position, message };
+    }
+  } else {
+    const outcome = value.accepted;
+    if (!isObject(outcome)) {
+      faults.push(`${where}.accepted is ${show(outcome)}, not an object`);
+      return undefined;
+    }
+    faults.push(...keyFaults(outcome, `${where}.accepted`, ['matches', 'rejects']));
+    const texts = (key: 'matches' | 'rejects'): string[] | undefined => {
+      const list = outcome[key];
+      if (!Object.hasOwn(outcome, key)) return undefined;
+      if (!Array.isArray(list)) {
+        faults.push(`${where}.accepted.${key} is ${show(list)}, not an array`);
+        return undefined;
+      }
+      const result = list.map((text, index) =>
+        textOf(text, `${where}.accepted.${key}[${String(index)}]`, faults),
+      );
+      return result.every((text) => text !== undefined) ? result : undefined;
+    };
+    const matches = texts('matches');
+    const rejects = texts('rejects');
+    if (matches && rejects) verdict = { kind: 'accepted', matches, rejects };
+  }
+  if (faults.length > before || typeof id !== 'string' || pattern === undefined || !verdict) {
+    return undefined;
+  }
+  return { id, pattern, shared, verdict };
+}
+
+function fileOf(name: string): SuiteFile {
+  const faults: string[] = [];
+  const cases: Case[] = [];
+  const bytes = readFileSync(join(CASES, name));
+  const stray = bytes.findIndex((byte) => byte !== 0x0a && (byte < 0x20 || byte > 0x7e));
+  if (stray >= 0) {
+    const byte = `0x${(bytes[stray] ?? 0).toString(16).toUpperCase().padStart(2, '0')}`;
+    faults.push(`byte ${String(stray)} is ${byte}, neither printable ASCII nor a line feed`);
+  }
+  const text = bytes.toString('utf8');
+  let root: unknown;
+  try {
+    root = JSON.parse(text);
+  } catch (error) {
+    faults.push(`is not JSON: ${error instanceof Error ? error.message : String(error)}`);
+    return { name, cases, faults };
+  }
+  faults.push(...repeatedKeys(text));
+  if (!isObject(root)) {
+    faults.push(`is ${show(root)}, not an object`);
+    return { name, cases, faults };
+  }
+  faults.push(...keyFaults(root, 'the file', ['family', 'about', 'cases']));
+  const family = name.slice(0, -'.json'.length);
+  if (Object.hasOwn(root, 'family') && root.family !== family) {
+    faults.push(`has the family ${show(root.family)}, not ${show(family)}`);
+  }
+  if (Object.hasOwn(root, 'about') && typeof root.about !== 'string') {
+    faults.push(`has the about ${show(root.about)}, not a string`);
+  }
+  const list = root.cases;
+  if (Array.isArray(list)) {
+    for (const [index, value] of list.entries()) {
+      const found = caseOf(value, `case ${String(index)}`, family, faults);
+      if (found) cases.push(found);
+    }
+  } else if (Object.hasOwn(root, 'cases')) {
+    faults.push(`has the cases ${show(list)}, not an array`);
+  }
+  return { name, cases, faults };
+}
+
+function names(): string[] {
+  return readdirSync(CASES, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+let loaded: Suite | undefined;
+
+/** The whole suite, read once: an id must be unique across every file. */
+function suite(): Suite {
+  if (loaded) return loaded;
+  const files = names().map(fileOf);
+  const faults: string[] = [];
+  if (files.length === 0) faults.push('.suite/cases/ holds no .json file');
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    for (const { id } of file.cases) {
+      const first = seen.get(id);
+      if (first === undefined) seen.set(id, file.name);
+      else file.faults.push(`the id ${id} appears twice, the first time in ${first}`);
+    }
+    faults.push(...file.faults.map((fault) => `${file.name}: ${fault}`));
+  }
+  loaded = { files, faults };
+  return loaded;
+}
+
+const CATS29 = [
+  ...['Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Mc', 'Me', 'Nd', 'Nl', 'No', 'Pc', 'Pd', 'Ps', 'Pe'],
+  ...['Pi', 'Pf', 'Po', 'Zs', 'Zl', 'Zp', 'Sm', 'Sc', 'Sk', 'So', 'Cc', 'Cf', 'Cn', 'Co'],
+];
+
+/** Set while a pattern is parsed: the README says the shared source is asked only to match. */
+let parsing = false;
+
+/**
+ * The suite's shared source. It throws where the README says it is never asked, which fails the
+ * case, so that the library cannot pass by asking it a question the README rules out.
+ */
+const SHARED: GeneralCategorySource = (codePoint) => {
+  if (parsing) throw new Error(`the shared source was asked about ${hex(codePoint)} at parse`);
+  if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+    throw new Error(`the shared source was asked about ${String(codePoint)}`);
+  }
+  if (isSurrogate(codePoint)) throw new Error(`the shared source was asked about a surrogate`);
+  // Below 2^53 a double holds every integer exactly, and 0x10FFFF * 7919 is below 2^34.
+  return CATS29[(codePoint * 7919 + Math.floor(codePoint / 13)) % 29] ?? '';
+};
+
+function raised(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+/** What differed between the library and `c`, empty when the case passes. */
+function judge(c: Case): string[] {
+  let regex: IRegex;
+  try {
+    parsing = true;
+    regex = c.shared ? parseIRegex(c.pattern, SHARED) : parseIRegex(c.pattern);
+  } catch (error) {
+    const { verdict } = c;
+    if (!(error instanceof IRegexSyntaxError)) return [`parsing raised ${raised(error)}`];
+    if (verdict.kind === 'accepted') return [`refused, expected accepted: ${show(error.message)}`];
+    const differed: string[] = [];
+    for (const key of ['description', 'position', 'message'] as const) {
+      if (error[key] !== verdict[key]) {
+        differed.push(`${key} ${show(error[key])}, expected ${show(verdict[key])}`);
+      }
+    }
+    return differed;
+  } finally {
+    parsing = false;
+  }
+  const { verdict } = c;
+  if (verdict.kind === 'refused') return [`accepted, expected refused: ${show(verdict.message)}`];
+  const differed: string[] = [];
+  for (const [key, expected] of [
+    ['matches', true],
+    ['rejects', false],
+  ] as const) {
+    for (const [index, text] of verdict[key].entries()) {
+      const where = `${key}[${String(index)}] ${show(text)}`;
+      try {
+        if (regex.matches(text) !== expected) {
+          differed.push(`${where} ${expected ? 'did not match' : 'matched'}`);
+        }
+      } catch (error) {
+        differed.push(`${where} raised ${raised(error)}`);
+      }
+    }
+  }
+  return differed;
+}
+
+const report = { run: 0, passed: 0, failed: 0 };
+
+/**
+ * The project's conformance suite, held to the library case by case. A JavaScript string holds a
+ * lone surrogate, so the README's rule for skipping the cases written as arrays never applies:
+ * every case is run.
+ */
+describe('the conformance suite', () => {
+  const problem = unfetched();
+
+  it('is fetched at the commit SUITE_PIN names', () => {
+    if (problem !== undefined) throw new Error(problem);
+  });
+  if (problem !== undefined) return;
+
+  it('is as its README describes', () => {
+    const { faults } = suite();
+    if (faults.length > 0) {
+      throw new Error(
+        `faults where the suite and this reader have diverged: ${String(faults.length)}\n` +
+          faults.join('\n'),
+      );
+    }
+  });
+
+  for (const name of names()) {
+    it(`passes every case of ${name}`, { timeout: 120_000 }, () => {
+      const file = suite().files.find((each) => each.name === name);
+      if (!file) throw new Error(`${name} is gone from .suite/cases/`);
+      if (file.faults.length > 0) {
+        throw new Error(`${name} is not judged, holding faults:\n${file.faults.join('\n')}`);
+      }
+      const failures: string[] = [];
+      for (const c of file.cases) {
+        const differed = judge(c);
+        report.run++;
+        if (differed.length === 0) {
+          report.passed++;
+        } else {
+          report.failed++;
+          failures.push(`${c.id}: ${differed.join('; ')}`);
+        }
+      }
+      if (failures.length > 0) {
+        throw new Error(
+          `${String(failures.length)} of the ${String(file.cases.length)} cases of ${name}` +
+            ` failed:\n${failures.join('\n')}`,
+        );
+      }
+    });
+  }
+
+  afterAll(() => {
+    if (!loaded) return;
+    console.log(
+      `conformance suite at ${PIN}: ${String(loaded.files.length)} files read,` +
+        ` ${String(report.run)} cases run, ${String(report.passed)} passed, 0 skipped,` +
+        ` ${String(report.failed)} failed, ${String(loaded.faults.length)} faults`,
+    );
+  });
+});

@@ -261,6 +261,7 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
+scripts/fetch-suite.sh   # the project's conformance suite, into .suite/
 npm test
 npm run build            # tsup: ESM, CommonJS and declarations into dist/
 npm run check:package    # publint and are-the-types-wrong over the packed archive
@@ -271,8 +272,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 This library is the TypeScript port of the ltr8-iregex project, whose hub is
 [ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
-alike, and the same version number means the same behaviour in each. The project's documentation
-is published at https://ltr8.io.
+alike, and the same version number means the same behaviour in each. The hub keeps the project's
+conformance suite, and this library's tests run every case of it at the hub commit its file
+`SUITE_PIN` names. The project's documentation is published at https://ltr8.io.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-iregex/issues). Pull requests are not accepted here: the

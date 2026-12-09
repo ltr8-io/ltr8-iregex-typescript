@@ -35,6 +35,7 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
+scripts/fetch-suite.sh   # the conformance suite at SUITE_PIN, into .suite/
 npm test
 npm run build            # tsup, ESM + CJS + dts
 npm run check:package    # publint + are-the-types-wrong
@@ -43,6 +44,16 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line, each
 with its own Unicode data.
+
+The port passes the project's conformance suite, the hub's `conformance/cases/` at the hub commit
+`SUITE_PIN` names. `scripts/fetch-suite.sh` brings it into `.suite/`, from `../ltr8-iregex` when
+that holds the commit and from GitHub otherwise, and does nothing when `.suite/` already holds it.
+`test/conformance.test.ts` is its reader, written to that directory's `README.md`: one test a file,
+each naming every case of its file that failed. It fails, saying to run the script, when `.suite/`
+is absent or holds another commit. A failing case is a defect of the port or of the case, and
+either is an issue at the hub; the reader is never adjusted to pass it. Moving the pin is a change
+like any other. `.suite/` is ignored by git, Prettier and ESLint, and is outside what `tsc`, the
+build and the package see.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -131,6 +142,9 @@ Each is easy to break silently; the test that holds it is named.
   closures taken when built, and a larger one by thread lists; both must answer alike
   (`closure-stack.test.ts` runs each random pattern on both, `match-path.test.ts` the boundary).
   A word is 32 bits, what a JavaScript bitwise operation works on.
+- Every case of the conformance suite at the commit `SUITE_PIN` names passes, none skipped: a
+  JavaScript string holds a lone surrogate, so the suite's rule for skipping the cases that hold
+  one never applies (`conformance.test.ts`).
 - `matches` keeps nothing between calls: a category source may match from within a match
   (`reentrant-match.test.ts`).
 
