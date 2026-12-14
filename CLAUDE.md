@@ -195,8 +195,9 @@ Each is easy to break silently; the test that holds it is named.
   has exactly `pattern` and `matches`, and a parser exactly `parse` (`surface.test.ts`).
 - Every parse is one of `iregexParser`'s, which judges the pattern's length first, in bytes of
   UTF-8: 1,024 by default and 8,192 at most. Its options are checked at run time, a `NaN` admitting
-  every pattern otherwise (`pattern-length.test.ts`, and the suite's `lengths` family). A test that
-  needs a pattern longer than any parser admits uses `helpers.ts`'s `matcherOfAny`.
+  every pattern otherwise (`pattern-length.test.ts`, and the suite's `lengths` family).
+  `utf8-length.ts` has the two checks, each a yes or a no (`utf8-length.test.ts`). A test that needs
+  a pattern longer than any parser admits uses `helpers.ts`'s `matcherOfAny`.
 - `IRegexConstraintError` has no position, and neither it nor `IRegexSyntaxError` extends the other
   (`pattern-length.test.ts`).
 - A parse judges the expansion limit and compiles; `matches` throws neither of the parse's errors.
