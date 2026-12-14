@@ -1,10 +1,28 @@
 import { IRegexSyntaxError } from '../src/errors.js';
-import { parseIRegex } from '../src/index.js';
+import { hostGeneralCategory } from '../src/hostCategories.js';
+import { iregexParser, parseIRegex } from '../src/index.js';
+import { compileNfa } from '../src/nfa.js';
+import { parseTree } from '../src/parse.js';
+import { matcherOf } from '../src/pike.js';
 
-/** The refusal `parseIRegex` makes of `pattern`; fails where it makes none. */
-export function refusal(pattern: string): IRegexSyntaxError {
+/** The parser of the longest patterns a caller can have read. */
+export const LONGEST = iregexParser({ maxLength: 8192 });
+
+/**
+ * The match of `pattern` whatever its length, for a test that needs a pattern longer than any
+ * parser admits.
+ */
+export function matcherOfAny(pattern: string): (input: string) => boolean {
+  return matcherOf(compileNfa(parseTree(pattern), pattern, hostGeneralCategory));
+}
+
+/** The syntax error `read` makes of `pattern`; fails where it makes none. */
+export function refusal(
+  pattern: string,
+  read: (pattern: string) => unknown = parseIRegex,
+): IRegexSyntaxError {
   try {
-    parseIRegex(pattern);
+    read(pattern);
   } catch (error) {
     if (error instanceof IRegexSyntaxError) return error;
     throw error;

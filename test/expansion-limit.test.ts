@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIRegex } from '../src/index.js';
 import { MAX_INSTRUCTIONS, sizeOf } from '../src/nfa.js';
 import { parseTree } from '../src/parse.js';
-import { type Random, random, refusal } from './helpers.js';
+import { matcherOfAny, type Random, random, refusal } from './helpers.js';
 
 const TOO_LARGE = 'pattern expands to too many states to compile';
 
@@ -140,9 +140,10 @@ describe('the I-Regexp expansion limit', () => {
   );
 
   it('charges a copy the instructions it adds, not the length of its atom', () => {
-    const regex = parseIRegex(`(${'()'.repeat(100_000)}a){199998}`);
-    expect(regex.matches('a'.repeat(199_998))).toBe(true);
-    expect(regex.matches('a'.repeat(199_997))).toBe(false);
+    // Longer than any parser admits, so that a walk of the atom for each copy would not finish.
+    const matches = matcherOfAny(`(${'()'.repeat(100_000)}a){199998}`);
+    expect(matches('a'.repeat(199_998))).toBe(true);
+    expect(matches('a'.repeat(199_997))).toBe(false);
   }, 10_000);
 
   it('matches a pattern at the limit without throwing', () => {

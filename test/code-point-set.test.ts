@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIRegex } from '../src/index.js';
 import { type CharClass, parseTree } from '../src/parse.js';
 import { REGEX_CATEGORIES } from '../src/regexCategory.js';
-import { type Random, onASmallStack, random } from './helpers.js';
+import { LONGEST, matcherOfAny, type Random, onASmallStack, random } from './helpers.js';
 
 const LEAVES = REGEX_CATEGORIES.filter((name) => name.length === 2);
 
@@ -85,27 +85,30 @@ describe('a compiled I-Regexp character class', () => {
   it('is compiled once however often a quantifier repeats it', () => {
     let members = '';
     for (let i = 0; i < 1000; i++) members += String.fromCodePoint(0x20000 + i);
-    const regex = parseIRegex(`([${members}]?){99999}`);
+    const regex = LONGEST.parse(`([${members}]?){99999}`);
     expect(
       regex.matches(String.fromCodePoint(0x20000).repeat(3) + String.fromCodePoint(0x203e7)),
     ).toBe(true);
     expect(regex.matches(String.fromCodePoint(0x203e8))).toBe(false);
   });
 
-  /** A million members, half a million ranges after merging, tested on a small stack. */
+  /**
+   * A million members, more than any parser admits, half a million ranges after merging, tested on
+   * a small stack.
+   */
   it('of a million members matches on a small stack', () => {
     let body = '';
     for (let i = 0; i < 1_000_000; i++) body += String.fromCodePoint(0x10000 + 2 * (i % 500_000));
-    const members = parseIRegex(`[${body}]`);
-    const others = parseIRegex(`[^${body}]`);
+    const members = matcherOfAny(`[${body}]`);
+    const others = matcherOfAny(`[^${body}]`);
     onASmallStack(() => {
       for (const cp of [0x10000, 0x10000 + 2 * 250_000, 0x10000 + 2 * 499_999]) {
-        expect(members.matches(String.fromCodePoint(cp))).toBe(true);
-        expect(members.matches(String.fromCodePoint(cp + 1))).toBe(false);
-        expect(others.matches(String.fromCodePoint(cp))).toBe(false);
-        expect(others.matches(String.fromCodePoint(cp + 1))).toBe(true);
+        expect(members(String.fromCodePoint(cp))).toBe(true);
+        expect(members(String.fromCodePoint(cp + 1))).toBe(false);
+        expect(others(String.fromCodePoint(cp))).toBe(false);
+        expect(others(String.fromCodePoint(cp + 1))).toBe(true);
       }
-      expect(members.matches('a')).toBe(false);
+      expect(members('a')).toBe(false);
     });
   }, 30_000);
 

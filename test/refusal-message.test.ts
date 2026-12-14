@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusal } from './helpers.js';
+import { matcherOfAny, refusal } from './helpers.js';
 
 function escapeOf(codePoint: number): string {
   return `\\u${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -99,11 +99,14 @@ describe('what an I-Regexp refusal says', () => {
     [`${'a'.repeat(1_000_000)}\\d`, 1_000_000, `...${'a'.repeat(62)}\\d`],
   ];
 
-  /** A pattern longer than 64 code points is shown as 64 about the position, a cut end marked. */
+  /**
+   * A pattern longer than 64 code points is shown as 64 about the position, a cut end marked; the
+   * last is longer than any parser admits.
+   */
   it.each(longPatterns.map((row, index) => [index, ...row] as const))(
     'shows long pattern %i about the position',
     (_index, pattern, position, shown) => {
-      const e = refusal(pattern);
+      const e = refusal(pattern, matcherOfAny);
       expect(e.position).toBe(position);
       expect(e.message).toBe(
         `'\\d' is not a valid I-Regexp escape (at position ${String(position)} in "${shown}")`,
@@ -112,7 +115,7 @@ describe('what an I-Regexp refusal says', () => {
     },
   );
 
-  it('shows the end of a long pattern refused for its length', () => {
+  it('shows the end of a long pattern refused for its expansion', () => {
     const e = refusal(`${'x'.repeat(70)}a{200000}`);
     expect(e.message).toBe(
       `pattern expands to too many states to compile (at position 71 in "...${'x'.repeat(55)}a{200000}")`,
