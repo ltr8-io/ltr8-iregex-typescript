@@ -70,10 +70,10 @@ The port passes the project's conformance suite, the hub's `conformance/cases/` 
 that holds the commit and from GitHub otherwise, and does nothing when `.suite/` already holds it.
 `test/conformance.test.ts` is its reader, written to that directory's `README.md`: one test a file,
 each naming every case of its file that failed. It fails, saying to run the script, when `.suite/`
-is absent or holds another commit. A failing case is a defect of the port or of the case, and
-either is an issue at the hub; the reader is never adjusted to pass it. Moving the pin is a change
-like any other. `.suite/` is ignored by git, Prettier and ESLint, and is outside what `tsc`, the
-build and the package see.
+is absent or holds another commit. A failing case is a defect of the port or of the case, and either
+is an issue at the hub; the reader is never adjusted to pass it. Moving the pin is a change like any
+other, and moves the number of cases of each file, which the reader asserts in `EXPECTED`. `.suite/`
+is ignored by git, Prettier and ESLint, and is outside what `tsc`, the build and the package see.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
