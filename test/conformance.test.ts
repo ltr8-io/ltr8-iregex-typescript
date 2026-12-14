@@ -620,8 +620,8 @@ describe('the conformance suite', () => {
     const [right, syntax, length] = [accepted.verdict, refused.verdict, declined.verdict];
     const other = length.constraint === 'MIN_LENGTH' ? 'MAX_LENGTH' : 'MIN_LENGTH';
     const planted: readonly (readonly [string, Case, Verdict])[] = [
-      ['a match said to be a reject', accepted, { ...right, matches: [], rejects: right.matches }],
-      ['a reject said to be a match', accepted, { ...right, matches: right.rejects, rejects: [] }],
+      ['a match said to be a reject', accepted, { ...right, rejects: [...right.rejects, ...right.matches] }],
+      ['a reject said to be a match', accepted, { ...right, matches: [...right.matches, ...right.rejects] }],
       ['an accepted pattern said to be refused', accepted, syntax],
       ['an accepted pattern said to be refused for its length', accepted, length],
       ['a refusal said to be accepted', refused, right],
