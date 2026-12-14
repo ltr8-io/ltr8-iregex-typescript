@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   IRegexConstraintError,
   IRegexSyntaxError,
@@ -510,6 +510,24 @@ function judge(c: Case): string[] {
   return differed;
 }
 
+/**
+ * The cases of each family, as they are at the commit SUITE_PIN names and no other, so that a case
+ * the suite or this reader loses fails a test. They move with the pin.
+ */
+const EXPECTED: ReadonlyMap<string, number> = new Map([
+  ['categories-default.json', 176],
+  ['categories-shared.json', 363],
+  ['classes.json', 94],
+  ['code-points.json', 48],
+  ['corpus.json', 13_524],
+  ['grammar.json', 154],
+  ['lengths.json', 204],
+  ['limits.json', 465],
+  ['quamina.json', 997],
+  ['quantifiers.json', 92],
+  ['refusals.json', 398],
+]);
+
 const report = { run: 0, passed: 0, failed: 0 };
 
 /**
@@ -535,6 +553,10 @@ describe('the conformance suite', () => {
     }
   });
 
+  it('holds the files whose cases are counted here', () => {
+    expect(names()).toEqual([...EXPECTED.keys()]);
+  });
+
   for (const name of names()) {
     it(`passes every case of ${name}`, { timeout: 120_000 }, () => {
       const file = suite().files.find((each) => each.name === name);
@@ -543,8 +565,10 @@ describe('the conformance suite', () => {
         throw new Error(`${name} is not judged, holding faults:\n${file.faults.join('\n')}`);
       }
       const failures: string[] = [];
+      let run = 0;
       for (const c of file.cases) {
         const differed = judge(c);
+        run++;
         report.run++;
         if (differed.length === 0) {
           report.passed++;
@@ -559,6 +583,7 @@ describe('the conformance suite', () => {
             ` failed:\n${failures.join('\n')}`,
         );
       }
+      expect(run, `cases of ${name} run`).toBe(EXPECTED.get(name));
     });
   }
 
