@@ -423,6 +423,21 @@ function suite(): Suite {
   return loaded;
 }
 
+/** The suite's first case of a verdict that `pick` answers yes to. */
+function first<K extends Verdict['kind']>(
+  kind: K,
+  pick: (verdict: Extract<Verdict, { kind: K }>) => boolean = () => true,
+): Case & { readonly verdict: Extract<Verdict, { kind: K }> } {
+  const is = (verdict: Verdict): verdict is Extract<Verdict, { kind: K }> => verdict.kind === kind;
+  for (const file of suite().files) {
+    for (const c of file.cases) {
+      const { verdict } = c;
+      if (is(verdict) && pick(verdict)) return { ...c, verdict };
+    }
+  }
+  throw new Error(`the suite has no case of the verdict ${kind}`);
+}
+
 const CATS29 = [
   ...['Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Mc', 'Me', 'Nd', 'Nl', 'No', 'Pc', 'Pd', 'Ps', 'Pe'],
   ...['Pi', 'Pf', 'Po', 'Zs', 'Zl', 'Zp', 'Sm', 'Sc', 'Sk', 'So', 'Cc', 'Cf', 'Cn', 'Co'],
@@ -528,6 +543,20 @@ const EXPECTED: ReadonlyMap<string, number> = new Map([
   ['refusals.json', 398],
 ]);
 
+/** What judging cases came to. A case is counted as run, and as passed or failed, once judged. */
+function judgeAll(cases: readonly Case[]): { run: number; passed: number; failures: string[] } {
+  const failures: string[] = [];
+  let run = 0;
+  let passed = 0;
+  for (const c of cases) {
+    const differed = judge(c);
+    run++;
+    if (differed.length === 0) passed++;
+    else failures.push(`${c.id}: ${differed.join('; ')}`);
+  }
+  return { run, passed, failures };
+}
+
 const report = { run: 0, passed: 0, failed: 0 };
 
 /**
@@ -564,19 +593,10 @@ describe('the conformance suite', () => {
       if (file.faults.length > 0) {
         throw new Error(`${name} is not judged, holding faults:\n${file.faults.join('\n')}`);
       }
-      const failures: string[] = [];
-      let run = 0;
-      for (const c of file.cases) {
-        const differed = judge(c);
-        run++;
-        report.run++;
-        if (differed.length === 0) {
-          report.passed++;
-        } else {
-          report.failed++;
-          failures.push(`${c.id}: ${differed.join('; ')}`);
-        }
-      }
+      const { run, passed, failures } = judgeAll(file.cases);
+      report.run += run;
+      report.passed += passed;
+      report.failed += failures.length;
       if (failures.length > 0) {
         throw new Error(
           `${String(failures.length)} of the ${String(file.cases.length)} cases of ${name}` +
@@ -584,8 +604,48 @@ describe('the conformance suite', () => {
         );
       }
       expect(run, `cases of ${name} run`).toBe(EXPECTED.get(name));
+      expect(passed, `cases of ${name} passed`).toBe(run);
     });
   }
+
+  // A reader that finds no difference passes every case, and no count of them shows it.
+  it('fails a case whose answer is planted wrong', () => {
+    const accepted = first('accepted', (v) => v.matches.length > 0 && v.rejects.length > 0);
+    const refused = first('refused');
+    const declined = first('declined');
+    const noParser = first('no parser');
+    for (const c of [accepted, refused, declined, noParser]) {
+      expect(judgeAll([c]), c.id).toEqual({ run: 1, passed: 1, failures: [] });
+    }
+    const [right, syntax, length] = [accepted.verdict, refused.verdict, declined.verdict];
+    const other = length.constraint === 'MIN_LENGTH' ? 'MAX_LENGTH' : 'MIN_LENGTH';
+    const planted: readonly (readonly [string, Case, Verdict])[] = [
+      ['a match said to be a reject', accepted, { ...right, matches: [], rejects: right.matches }],
+      ['a reject said to be a match', accepted, { ...right, matches: right.rejects, rejects: [] }],
+      ['an accepted pattern said to be refused', accepted, syntax],
+      ['an accepted pattern said to be refused for its length', accepted, length],
+      ['a refusal said to be accepted', refused, right],
+      ['a description one off', refused, { ...syntax, description: `${syntax.description}.` }],
+      ['a position one off', refused, { ...syntax, position: syntax.position + 1 }],
+      ['a message one off', refused, { ...syntax, message: `${syntax.message}.` }],
+      ['a refusal said to be for its length', refused, length],
+      ['a refusal for its length said to be accepted', declined, right],
+      ['a constraint of the other option', declined, { ...length, constraint: other }],
+      [
+        "a length's description one off",
+        declined,
+        { ...length, description: `${length.description}.` },
+      ],
+      ["a length's message one off", declined, { ...length, message: `${length.message}.` }],
+      ['a refusal for its length said to be of the syntax', declined, syntax],
+      ['options that make a parser, said to make none', declined, { kind: 'no parser' }],
+      ['options that make no parser, said to make one', noParser, right],
+    ];
+    for (const [what, c, verdict] of planted) {
+      const { run, passed, failures } = judgeAll([{ ...c, verdict }]);
+      expect([run, passed, failures.length], what).toEqual([1, 0, 1]);
+    }
+  });
 
   afterAll(() => {
     if (!loaded) return;
