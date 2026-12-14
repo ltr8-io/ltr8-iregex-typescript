@@ -37,6 +37,7 @@ import { hostGeneralCategory } from './hostCategories.js';
 import { compileNfa } from './nfa.js';
 import { parseTree } from './parse.js';
 import { matcherOf } from './pike.js';
+import { isLongerThan, isShorterThan } from './utf8-length.js';
 import type { GeneralCategorySource } from './regexCategory.js';
 
 const DEFAULT_MAX_LENGTH = 1024;
@@ -140,11 +141,11 @@ export function iregexParser({
   }
   return {
     parse: (pattern) => {
-      if (!isLongerThan(minLength - 1, pattern)) {
+      if (isShorterThan(pattern, minLength)) {
         const description = `pattern is shorter than the minimum length of ${String(minLength)} in UTF-8 bytes`;
         throw new IRegexConstraintError('MIN_LENGTH', description, pattern);
       }
-      if (isLongerThan(maxLength, pattern)) {
+      if (isLongerThan(pattern, maxLength)) {
         const description = `pattern is longer than the maximum length of ${String(maxLength)} in UTF-8 bytes`;
         throw new IRegexConstraintError('MAX_LENGTH', description, pattern);
       }
@@ -152,23 +153,6 @@ export function iregexParser({
       return { pattern, matches };
     },
   };
-}
-
-/**
- * Whether `pattern` is more than `limit` bytes of UTF-8. A UTF-16 unit is one to three of them, a
- * surrogate pair being four and a lone surrogate counted as three, so most patterns are judged by
- * their `length`, and the rest counted no further than the limit.
- */
-function isLongerThan(limit: number, pattern: string): boolean {
-  const units = pattern.length;
-  if (units > limit || 3 * units <= limit) return units > limit;
-  let bytes = 0;
-  for (let i = 0; i < units && bytes <= limit;) {
-    const c = pattern.codePointAt(i) ?? 0;
-    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-    i += c > 0xffff ? 2 : 1;
-  }
-  return bytes > limit;
 }
 
 /** Checked at run time, whatever the declaration says: a limit that is NaN admits every pattern. */

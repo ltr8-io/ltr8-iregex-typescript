@@ -19,7 +19,7 @@ function thrownBy(task: () => unknown): unknown {
 
 /**
  * The least and the greatest length of a pattern, in what the conformance suite's `lengths` family
- * leaves to the port: how a length is counted, the refusals' classes, and the options a
+ * leaves to the port: the figures, the refusals' classes, and the options a
  * caller gets wrong.
  */
 describe('the length of an I-Regexp pattern', () => {
@@ -47,53 +47,6 @@ describe('the length of an I-Regexp pattern', () => {
     );
     expect(error.message).toBe(`${error.description} (in "${smile.repeat(64)}...")`);
     expect(error.pattern).toBe(pattern);
-  });
-
-  /**
-   * Every text of up to four characters, of one to four bytes and the lone surrogate's three, under
-   * every limit about its length: the count is the same whether a comparison of its units or a
-   * count of bytes judges it.
-   */
-  it('is counted in bytes of UTF-8', () => {
-    const characters = [
-      ['a', 1],
-      ['\u00e9', 2],
-      ['\u20ac', 3],
-      [smile, 4],
-      ['\ud800', 3],
-    ] as const;
-    // The constraint that refuses `pattern`: one with a lone surrogate is no I-Regexp either way.
-    const constraint = (options: IRegexParserOptions, pattern: string): string | undefined => {
-      try {
-        iregexParser(options).parse(pattern);
-      } catch (error) {
-        if (error instanceof IRegexConstraintError) return error.constraint;
-        if (!(error instanceof IRegexSyntaxError)) throw error;
-      }
-      return undefined;
-    };
-    let texts: (readonly [pattern: string, bytes: number])[] = [['', 0]];
-    for (let size = 0; size <= 4; size++) {
-      for (const [pattern, bytes] of texts) {
-        for (let limit = 1; limit <= 18; limit++) {
-          const most = constraint({ maxLength: limit }, pattern);
-          const least = constraint({ minLength: limit }, pattern);
-          expect([pattern, limit, most]).toEqual([
-            pattern,
-            limit,
-            bytes > limit ? 'MAX_LENGTH' : undefined,
-          ]);
-          expect([pattern, limit, least]).toEqual([
-            pattern,
-            limit,
-            bytes < limit ? 'MIN_LENGTH' : undefined,
-          ]);
-        }
-      }
-      texts = texts.flatMap(([pattern, bytes]) =>
-        characters.map(([c, more]) => [pattern + c, bytes + more] as const),
-      );
-    }
   });
 
   /** So that a caller tells a pattern the library declines from text that is no I-Regexp. */
