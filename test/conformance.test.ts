@@ -1,8 +1,18 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
-import { IRegexSyntaxError, parseIRegex } from '../src/index.js';
-import type { GeneralCategorySource, IRegex } from '../src/index.js';
+import {
+  IRegexConstraintError,
+  IRegexSyntaxError,
+  iregexParser,
+  parseIRegex,
+} from '../src/index.js';
+import type {
+  GeneralCategorySource,
+  IRegex,
+  IRegexParser,
+  IRegexParserOptions,
+} from '../src/index.js';
 
 /*
  * The reader of the project's conformance suite: the hub's conformance/cases/ at the commit
@@ -33,11 +43,25 @@ function unfetched(): string | undefined {
   return undefined;
 }
 
+/** Refused as no I-Regexp. */
 interface Refused {
   readonly kind: 'refused';
   readonly description: string;
   readonly position: number;
   readonly message: string;
+}
+
+/** Refused for its length. */
+interface Declined {
+  readonly kind: 'declined';
+  readonly constraint: string;
+  readonly description: string;
+  readonly message: string;
+}
+
+/** The case's options make no parser. */
+interface NoParser {
+  readonly kind: 'no parser';
 }
 
 interface Accepted {
@@ -46,11 +70,16 @@ interface Accepted {
   readonly rejects: readonly string[];
 }
 
+type Verdict = Refused | Declined | NoParser | Accepted;
+type Lengths = Pick<IRegexParserOptions, 'minLength' | 'maxLength'>;
+
 interface Case {
   readonly id: string;
   readonly pattern: string;
   readonly shared: boolean;
-  readonly verdict: Refused | Accepted;
+  /** The lengths the case states, or `undefined` where it is read by the call that takes none. */
+  readonly options: Lengths | undefined;
+  readonly verdict: Verdict;
 }
 
 interface SuiteFile {
@@ -190,6 +219,64 @@ function textOf(value: unknown, where: string, faults: string[]): string | undef
   return units.join('');
 }
 
+/** The lengths a case's `options` states, or `undefined` with a fault where it is none. */
+function lengthsOf(value: unknown, where: string, faults: string[]): Lengths | undefined {
+  if (!isObject(value)) {
+    faults.push(`${where} is ${show(value)}, not an object`);
+    return undefined;
+  }
+  faults.push(...keyFaults(value, where, [], ['min_length', 'max_length']));
+  if (Object.keys(value).length === 0) faults.push(`${where} holds no key`);
+  for (const [key, length] of Object.entries(value)) {
+    // The bitwise operation gives back a 32-bit integer alone as it was.
+    if (typeof length !== 'number' || (length | 0) !== length) {
+      faults.push(`${where}.${key} is ${show(length)}, not an integer of 32 bits`);
+    }
+  }
+  const { min_length: minLength, max_length: maxLength } = value;
+  return {
+    ...(typeof minLength === 'number' ? { minLength } : {}),
+    ...(typeof maxLength === 'number' ? { maxLength } : {}),
+  };
+}
+
+/** One of the three forms of `refused`, told apart by the keys `options` and `constraint`. */
+function refusedOf(outcome: Json, where: string, faults: string[]): Verdict | undefined {
+  if (Object.hasOwn(outcome, 'options')) {
+    faults.push(...keyFaults(outcome, where, ['options']));
+    if (outcome.options !== true) {
+      faults.push(`${where}.options is ${show(outcome.options)}, not true`);
+    }
+    return { kind: 'no parser' };
+  }
+  const reason = Object.hasOwn(outcome, 'constraint') ? 'constraint' : 'position';
+  faults.push(...keyFaults(outcome, where, ['description', reason, 'message']));
+  const { constraint, description, position, message } = outcome;
+  if (typeof description !== 'string' && Object.hasOwn(outcome, 'description')) {
+    faults.push(`${where}.description is ${show(description)}, not a string`);
+  }
+  if (typeof message !== 'string' && Object.hasOwn(outcome, 'message')) {
+    faults.push(`${where}.message is ${show(message)}, not a string`);
+  }
+  if (typeof description !== 'string' || typeof message !== 'string') return undefined;
+  if (reason === 'constraint') {
+    if (constraint !== 'MIN_LENGTH' && constraint !== 'MAX_LENGTH') {
+      faults.push(`${where}.constraint is ${show(constraint)}, neither MIN_LENGTH nor MAX_LENGTH`);
+      return undefined;
+    }
+    return { kind: 'declined', constraint, description, message };
+  }
+  // A position is a code-point index, so a negative or fractional one is of the wrong kind.
+  if (!Number.isSafeInteger(position) && Object.hasOwn(outcome, 'position')) {
+    faults.push(`${where}.position is ${show(position)}, not an integer`);
+  } else if (typeof position === 'number' && position < 0) {
+    faults.push(`${where}.position is ${String(position)}, not an index`);
+  }
+  return typeof position === 'number'
+    ? { kind: 'refused', description, position, message }
+    : undefined;
+}
+
 const NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 
 function caseOf(value: unknown, where: string, family: string, faults: string[]): Case | undefined {
@@ -207,7 +294,9 @@ function caseOf(value: unknown, where: string, family: string, faults: string[])
   } else if (Object.hasOwn(value, 'id')) {
     faults.push(`${where} has the id ${show(id)}, not a string`);
   }
-  faults.push(...keyFaults(value, where, ['id', 'pattern'], ['categories', 'refused', 'accepted']));
+  faults.push(
+    ...keyFaults(value, where, ['id', 'pattern'], ['categories', 'options', 'refused', 'accepted']),
+  );
   const pattern = Object.hasOwn(value, 'pattern')
     ? textOf(value.pattern, `${where}.pattern`, faults)
     : undefined;
@@ -215,39 +304,25 @@ function caseOf(value: unknown, where: string, family: string, faults: string[])
   if (shared && value.categories !== 'shared') {
     faults.push(`${where} has the categories ${show(value.categories)}, not "shared"`);
   }
+  const options = Object.hasOwn(value, 'options')
+    ? lengthsOf(value.options, `${where}.options`, faults)
+    : undefined;
   const refused = Object.hasOwn(value, 'refused');
   const accepted = Object.hasOwn(value, 'accepted');
   if (refused === accepted) {
     faults.push(`${where} holds ${refused ? 'both' : 'neither'} of "refused" and "accepted"`);
     return undefined;
   }
-  let verdict: Refused | Accepted | undefined;
+  let verdict: Verdict | undefined;
   if (refused) {
     const outcome = value.refused;
     if (!isObject(outcome)) {
       faults.push(`${where}.refused is ${show(outcome)}, not an object`);
       return undefined;
     }
-    faults.push(...keyFaults(outcome, `${where}.refused`, ['description', 'position', 'message']));
-    const { description, position, message } = outcome;
-    if (typeof description !== 'string' && Object.hasOwn(outcome, 'description')) {
-      faults.push(`${where}.refused.description is ${show(description)}, not a string`);
-    }
-    if (typeof message !== 'string' && Object.hasOwn(outcome, 'message')) {
-      faults.push(`${where}.refused.message is ${show(message)}, not a string`);
-    }
-    // A position is a code-point index, so a negative or fractional one is of the wrong kind.
-    if (!Number.isSafeInteger(position) && Object.hasOwn(outcome, 'position')) {
-      faults.push(`${where}.refused.position is ${show(position)}, not an integer`);
-    } else if (typeof position === 'number' && position < 0) {
-      faults.push(`${where}.refused.position is ${String(position)}, not an index`);
-    }
-    if (
-      typeof description === 'string' &&
-      typeof position === 'number' &&
-      typeof message === 'string'
-    ) {
-      verdict = { kind: 'refused', description, position, message };
+    verdict = refusedOf(outcome, `${where}.refused`, faults);
+    if (verdict?.kind === 'no parser' && !Object.hasOwn(value, 'options')) {
+      faults.push(`${where} is refused for its options, and holds none`);
     }
   } else {
     const outcome = value.accepted;
@@ -275,7 +350,7 @@ function caseOf(value: unknown, where: string, family: string, faults: string[])
   if (faults.length > before || typeof id !== 'string' || pattern === undefined || !verdict) {
     return undefined;
   }
-  return { id, pattern, shared, verdict };
+  return { id, pattern, shared, options, verdict };
 }
 
 function fileOf(name: string): SuiteFile {
@@ -374,28 +449,48 @@ function raised(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
+function differences<K extends string>(
+  error: Readonly<Record<K, unknown>>,
+  expected: Readonly<Record<K, unknown>>,
+  keys: readonly K[],
+): string[] {
+  return keys
+    .filter((key) => error[key] !== expected[key])
+    .map((key) => `${key} ${show(error[key])}, expected ${show(expected[key])}`);
+}
+
 /** What differed between the library and `c`, empty when the case passes. */
 function judge(c: Case): string[] {
+  const { verdict } = c;
+  let parser: IRegexParser | undefined;
+  if (c.options) {
+    try {
+      parser = iregexParser(c.shared ? { ...c.options, generalCategory: SHARED } : c.options);
+    } catch (error) {
+      const right = error instanceof RangeError && !(error instanceof IRegexConstraintError);
+      return right && verdict.kind === 'no parser' ? [] : [`no parser was made: ${raised(error)}`];
+    }
+  }
+  if (verdict.kind === 'no parser') return ['a parser was made of options that make none'];
   let regex: IRegex;
   try {
     parsing = true;
-    regex = c.shared ? parseIRegex(c.pattern, SHARED) : parseIRegex(c.pattern);
+    if (parser) regex = parser.parse(c.pattern);
+    else regex = c.shared ? parseIRegex(c.pattern, SHARED) : parseIRegex(c.pattern);
   } catch (error) {
-    const { verdict } = c;
-    if (!(error instanceof IRegexSyntaxError)) return [`parsing raised ${raised(error)}`];
-    if (verdict.kind === 'accepted') return [`refused, expected accepted: ${show(error.message)}`];
-    const differed: string[] = [];
-    for (const key of ['description', 'position', 'message'] as const) {
-      if (error[key] !== verdict[key]) {
-        differed.push(`${key} ${show(error[key])}, expected ${show(verdict[key])}`);
-      }
+    if (error instanceof IRegexConstraintError && verdict.kind === 'declined') {
+      return differences(error, verdict, ['constraint', 'description', 'message']);
     }
-    return differed;
+    if (error instanceof IRegexSyntaxError && verdict.kind === 'refused') {
+      return differences(error, verdict, ['description', 'position', 'message']);
+    }
+    return [`parsing raised ${raised(error)}, expected ${verdict.kind}`];
   } finally {
     parsing = false;
   }
-  const { verdict } = c;
-  if (verdict.kind === 'refused') return [`accepted, expected refused: ${show(verdict.message)}`];
+  if (verdict.kind !== 'accepted') {
+    return [`accepted, expected ${verdict.kind}: ${show(verdict.message)}`];
+  }
   const differed: string[] = [];
   for (const [key, expected] of [
     ['matches', true],

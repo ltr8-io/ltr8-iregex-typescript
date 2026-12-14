@@ -166,12 +166,13 @@ ltr8-io/ltr8-iregex-typescript --allow-stage-publish` makes it again.
 
 - No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
   `src/`, which `tsconfig.json`'s empty `types` enforces.
-- Functions over plain data. The one class is the error, since `instanceof` and a stack trace need
-  one.
+- Functions over plain data. The only classes are the two errors, since `instanceof` and a stack
+  trace need one.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
-- The public surface (`parseIRegex`, `IRegex`, `IRegexSyntaxError`, `GeneralCategorySource`) is the
-  one place a comment says what: what a caller may pass and what comes back.
+- The public surface (`parseIRegex`, `iregexParser`, `IRegexParser`, `IRegexParserOptions`,
+  `IRegex`, `IRegexSyntaxError`, `IRegexConstraintError`, `GeneralCategorySource`) is the one place
+  a comment says what: what a caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -190,10 +191,16 @@ Each is easy to break silently; the test that holds it is named.
   `host-categories.test.ts`). A source's answer that is not one of the 29 two-letter categories a
   scalar value can have is a `RangeError` from `matches` (`category-source.test.ts`).
 - The syntax tree and the category vocabulary are not exported; the runtime exports are exactly
-  `parseIRegex` and `IRegexSyntaxError`, and a parsed pattern has exactly `pattern` and `matches`
-  (`surface.test.ts`).
-- `parseIRegex` judges the expansion limit and compiles; `matches` never throws
-  `IRegexSyntaxError`. `sizeOf` and the builder count alike, which `compileNfa` checks on every
+  `parseIRegex`, `iregexParser`, `IRegexSyntaxError` and `IRegexConstraintError`, a parsed pattern
+  has exactly `pattern` and `matches`, and a parser exactly `parse` (`surface.test.ts`).
+- Every parse is one of `iregexParser`'s, which judges the pattern's length first, in bytes of
+  UTF-8: 1,024 by default and 8,192 at most. Its options are checked at run time, a `NaN` admitting
+  every pattern otherwise (`pattern-length.test.ts`, and the suite's `lengths` family). A test that
+  needs a pattern longer than any parser admits uses `helpers.ts`'s `matcherOfAny`.
+- `IRegexConstraintError` has no position, and neither it nor `IRegexSyntaxError` extends the other
+  (`pattern-length.test.ts`).
+- A parse judges the expansion limit and compiles; `matches` throws neither of the parse's errors.
+  `sizeOf` and the builder count alike, which `compileNfa` checks on every
   pattern (`expansion-limit.test.ts`).
 - The builder walks each node once and makes a later copy of an atom by moving the first copy's
   instructions, never by walking it again, and skips the required copies of an atom that emits

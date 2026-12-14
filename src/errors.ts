@@ -4,7 +4,8 @@ const EXCERPT = 64;
 /**
  * Thrown by `parseIRegex` when a pattern is not an I-Regexp: outside the grammar RFC 9485 defines,
  * or within it and compiling to more than the expansion limit allows or nesting groups deeper
- * than the nesting limit. `IRegex.matches` never throws it.
+ * than the nesting limit. `IRegex.matches` never throws it, and a pattern refused for its length is
+ * an {@link IRegexConstraintError}.
  *
  * `message` is {@link description}, then the position and the pattern, as in
  * `'\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")`. It can be logged whatever the
@@ -44,6 +45,40 @@ export class IRegexSyntaxError extends Error {
     this.description = description;
     this.pattern = pattern;
     this.position = position;
+  }
+}
+
+/**
+ * Thrown by `parseIRegex`, and by a parser of `iregexParser`, when a pattern is shorter or longer
+ * than the parse admits. Such a pattern is not malformed, and may be an I-Regexp: the library
+ * declines it before its grammar is judged, so this is no {@link IRegexSyntaxError} and has no
+ * position. `IRegex.matches` never throws it.
+ *
+ * `message` is {@link description}, then the pattern, as in `pattern is shorter than the minimum
+ * length of 3 in UTF-8 bytes (in "ab")`. It can be logged whatever the pattern: the pattern is
+ * shown as an {@link IRegexSyntaxError} shows one, but from its start, so that one longer than 64
+ * code points is its first 64 and `...`. The message is for reading; {@link pattern} is the pattern
+ * exactly as passed.
+ */
+export class IRegexConstraintError extends RangeError {
+  override readonly name = 'IRegexConstraintError';
+
+  /** The option that refused the pattern: `minLength`, or `maxLength`, set or by default. */
+  readonly constraint: 'MIN_LENGTH' | 'MAX_LENGTH';
+
+  /** Why the pattern was refused, without the pattern, for a caller that words its own message. */
+  readonly description: string;
+
+  /** The pattern refused, exactly as passed. */
+  readonly pattern: string;
+
+  constructor(constraint: 'MIN_LENGTH' | 'MAX_LENGTH', description: string, pattern: string) {
+    // The pattern is cut first, to no fewer than the code points shown and one more, so that a
+    // refusal costs the same whatever the pattern's length.
+    super(`${description} (in "${excerpt(pattern.slice(0, 2 * (EXCERPT + 1)), 0)}")`);
+    this.constraint = constraint;
+    this.description = description;
+    this.pattern = pattern;
   }
 }
 

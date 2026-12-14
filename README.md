@@ -57,18 +57,65 @@ try {
 
 ## The public surface
 
-| Task                                 | Export and member                                        |
-| ------------------------------------ | -------------------------------------------------------- |
-| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`     |
-| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                  |
-| Test a whole string                  | `IRegex.matches(input)`                                  |
-| Get the source back                  | `IRegex.pattern`                                         |
-| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`   |
-| The pattern refused, whole           | `IRegexSyntaxError.pattern`                              |
-| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string` |
+| Task                                 | Export and member                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`                    |
+| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                                 |
+| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`               |
+| Test a whole string                  | `IRegex.matches(input)`                                                 |
+| Get the source back                  | `IRegex.pattern`                                                        |
+| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`                  |
+| The pattern refused, whole           | `IRegexSyntaxError.pattern`                                             |
+| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `description`, `message`, `pattern` |
+| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`                |
 
-That is the whole of it: one function, one error class and two types. The syntax tree and the
-compiled automaton are not exported.
+That is the whole of it, with the type `IRegexParserOptions`: two functions, two error classes and
+four types. The syntax tree and the compiled automaton are not exported.
+
+## The length of a pattern
+
+| What is parsed | Greatest length by default | Upper bound |
+| -------------- | -------------------------: | ----------: |
+| A pattern      |                      1,024 |       8,192 |
+
+The limit is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
+protects a program that takes patterns from elsewhere and sets no limit of its own. A length is the
+pattern's in UTF-8, in bytes, whatever the language of the port, so that every port refuses the same
+patterns: a character of ASCII is one, any other two to four, and a lone surrogate counts as three.
+A caller who needs longer patterns makes a parser that admits them, once, and parses any number with
+it:
+
+```ts
+import { iregexParser } from '@ltr8/iregex';
+
+const parser = iregexParser({ maxLength: 4096 });
+const skus = parser.parse(longPattern); // up to 4,096 bytes of UTF-8
+```
+
+- `maxLength` is an integer from 1 to 8,192, and `minLength`, 0 by default, one from 0 to the
+  `maxLength`. `iregexParser` throws a `RangeError` for any other number, and a `TypeError` for what
+  is no number. `generalCategory` is the [source of categories](#supplying-the-categories).
+- **A pattern of a refused length is not malformed**, so its refusal is another error.
+  `IRegexConstraintError` names the option that refused it, `'MIN_LENGTH'` or `'MAX_LENGTH'`, and
+  has no position. It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the
+  other:
+
+  ```ts
+  try {
+    parseIRegex('a'.repeat(1025));
+  } catch (error) {
+    if (error instanceof IRegexConstraintError) {
+      error.constraint; // 'MAX_LENGTH'
+      error.description; // pattern is longer than the maximum length of 1024 in UTF-8 bytes
+    }
+  }
+  ```
+
+- **The length is judged first**, and then the grammar and the two fixed limits: on [how far a
+  pattern expands and how deeply it nests](#rules-a-newcomer-meets). No option raises those.
+- **A pattern past 8,192 is not read by this library**, and no value lifts the limit. It takes a
+  parser of one's own.
+- An input to `matches` has no limit.
 
 ## Conformance to RFC 9485
 
@@ -200,11 +247,12 @@ the function throws propagates from `matches`.
 
 - **Parse once, match many.** `parseIRegex` validates the pattern and compiles it to an automaton
   that every `matches` reuses. An `IRegex` holds nothing a match changes.
-- **Errors come only from `parseIRegex`.** `matches` never throws `IRegexSyntaxError`. `position`
-  is the index, counted in code points from 0, of the first code point of the construct refused:
-  the `\` of an escape, the `[` of a class, the `(` of a group, the first character of a class
-  range, the quantifier of a piece. A construct cut short by the end of the pattern is reported at
-  its start. `description` is the reason alone; `message` adds the position and the pattern.
+- **Errors come only from a parse.** `matches` throws neither `IRegexSyntaxError` nor
+  `IRegexConstraintError`. `position` is the index, counted in code points from 0, of the first code
+  point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
+  first character of a class range, the quantifier of a piece. A construct cut short by the end of
+  the pattern is reported at its start. `description` is the reason alone; `message` adds the
+  position and the pattern.
 - **`position` counts code points, not UTF-16 units.** A pattern holding a supplementary character
   before the refusal has a `position` smaller than the index a `string` method would use.
 - **A refusal's message can be logged whatever the pattern.** `message` shows a pattern longer than
@@ -212,7 +260,8 @@ the function throws propagates from `matches`.
   control character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control
   (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a lone surrogate as `\uXXXX`, in
   the pattern and in the description alike, so a pattern cannot break, forge or reorder a line of a
-  log. `pattern` is the pattern exactly as passed:
+  log. A pattern refused for its length is shown the same way, from its start. `pattern` is the
+  pattern exactly as passed:
 
   ```ts
   try {

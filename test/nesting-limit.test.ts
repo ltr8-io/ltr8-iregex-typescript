@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseIRegex } from '../src/index.js';
 import { MAX_NESTING } from '../src/parse.js';
-import { onASmallStack, refusal } from './helpers.js';
+import { LONGEST, matcherOfAny, onASmallStack, refusal } from './helpers.js';
 
 const d = MAX_NESTING;
 const n = 100_000;
@@ -9,7 +8,7 @@ const n = 100_000;
 /**
  * Groups nest at most `MAX_NESTING` deep, refused past that where the pattern is parsed, and
  * neither a pattern nested to the limit nor a long run of any other construct takes more stack
- * than a small one has: no `RangeError` for the call stack escapes `parseIRegex` or `matches`.
+ * than a small one has: no `RangeError` for the call stack escapes a parse or a match.
  */
 describe('the I-Regexp nesting limit', () => {
   /** Nested to the limit, with a quantifier, a branch or a sequence on every level. */
@@ -27,7 +26,7 @@ describe('the I-Regexp nesting limit', () => {
     'a pattern nested to the limit parses and matches on a small stack: %s',
     (_name, pattern, input) => {
       onASmallStack(() => {
-        const regex = parseIRegex(pattern);
+        const regex = LONGEST.parse(pattern);
         expect(regex.matches(input)).toBe(true);
         expect(regex.matches('x')).toBe(false);
       });
@@ -38,7 +37,7 @@ describe('the I-Regexp nesting limit', () => {
     'one level past the limit is refused at the group that crosses, after %j',
     (prefix) => {
       const depth = MAX_NESTING + 1;
-      const e = refusal(`${prefix}${'('.repeat(depth)}a${')'.repeat(depth)}`);
+      const e = refusal(`${prefix}${'('.repeat(depth)}a${')'.repeat(depth)}`, LONGEST.parse);
       expect(e.description).toBe('groups are nested too deeply');
       expect(e.position).toBe(prefix.length + MAX_NESTING);
     },
@@ -46,16 +45,21 @@ describe('the I-Regexp nesting limit', () => {
 
   it.each([1, 2, 3])('the limit counts open groups, not groups: %i side by side', (siblings) => {
     const nested = `${'('.repeat(d)}a${')'.repeat(d)}`;
-    expect(parseIRegex(nested.repeat(siblings)).matches('a'.repeat(siblings))).toBe(true);
+    expect(LONGEST.parse(nested.repeat(siblings)).matches('a'.repeat(siblings))).toBe(true);
   });
 
   it.each([MAX_NESTING + 1, 100_000])('a nest of %i is refused on a small stack', (depth) => {
     onASmallStack(() => {
-      expect(refusal(`${'('.repeat(depth)}a${')'.repeat(depth)}`).position).toBe(MAX_NESTING);
+      const nest = `${'('.repeat(depth)}a${')'.repeat(depth)}`;
+      expect(refusal(nest, matcherOfAny).position).toBe(MAX_NESTING);
     });
   });
 
-  /** 100,000 of one construct side by side, each pattern within the expansion limit, and an input it matches. */
+  /**
+   * 100,000 of one construct side by side, each pattern within the expansion limit, and an input it
+   * matches. No parser admits a pattern so long, and one that is admitted could take a little stack
+   * for each construct unseen.
+   */
   const longRuns: readonly (readonly [name: string, pattern: string, input: string])[] = [
     ['branches', '|'.repeat(n - 1), ''],
     ['pieces of a sequence', 'a'.repeat(n), 'a'.repeat(n)],
@@ -72,7 +76,7 @@ describe('the I-Regexp nesting limit', () => {
     'no other construct takes stack per element: %s',
     (_name, pattern, input) => {
       onASmallStack(() => {
-        expect(parseIRegex(pattern).matches(input)).toBe(true);
+        expect(matcherOfAny(pattern)(input)).toBe(true);
       });
     },
     20_000,

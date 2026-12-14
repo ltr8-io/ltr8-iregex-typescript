@@ -38,7 +38,7 @@ if (!(refused instanceof IRegexSyntaxError) || refused.position !== 0) {
 
 const cjs = createRequire(import.meta.url)('@ltr8/iregex');
 if (!cjs.parseIRegex('\\p{Lu}+').matches('ABC')) throw new Error('CommonJS: wrong match');
-if (Object.keys(cjs).sort().join() !== 'IRegexSyntaxError,parseIRegex') {
+if (Object.keys(cjs).sort().join() !== 'IRegexConstraintError,IRegexSyntaxError,iregexParser,parseIRegex') {
   throw new Error(`CommonJS: exports ${Object.keys(cjs).join()}`);
 }
 EOF
