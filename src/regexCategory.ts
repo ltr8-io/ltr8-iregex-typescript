@@ -1,4 +1,4 @@
-import { codePointName, quote } from '@ltr8/unicode-units';
+import { codePointName } from '@ltr8/unicode-units';
 
 /**
  * The Unicode general categories RFC 9485's grammar admits in `\p{..}` and `\P{..}`: the seven
@@ -111,11 +111,47 @@ export function categoryBitOf(codePoint: number, generalCategory: GeneralCategor
   const bit = typeof answer === 'string' ? LEAF_BITS.get(answer) : undefined;
   if (bit === undefined) {
     const returned =
-      typeof answer === 'string' ? quote(answer) : `a value of type ${typeof answer}`;
+      typeof answer === 'string' ? `'${shownWhole(answer)}'` : `a value of type ${typeof answer}`;
     throw new RangeError(
       `the general category source returned ${returned} for ${codePointName(codePoint)},` +
         ' which is not a two-letter general category other than Cs',
     );
   }
   return bit;
+}
+
+/**
+ * An answer of the caller's category source as its refusal shows it: whole, in single quotes, with
+ * each code point that could break, forge or reorder a line of a log written `\uXXXX`: a control
+ * character (U+0000 to U+001F and U+007F to U+009F), a line or paragraph separator, a
+ * bidirectional control and a lone surrogate. It is the caller's own data, not the pattern, so
+ * the rule that a refusal holds nothing of the input does not reach it; every port of the project
+ * shows it whole, and the hub's differential harness compares it so.
+ */
+function shownWhole(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length;) {
+    const codePoint = text.codePointAt(i) ?? 0;
+    out += escapesLine(codePoint)
+      ? `\\u${codePoint.toString(16).toUpperCase().padStart(4, '0')}`
+      : String.fromCodePoint(codePoint);
+    i += codePoint > 0xffff ? 2 : 1;
+  }
+  return out;
+}
+
+/** Whether `codePoint` could break, forge or reorder a line of a log. */
+function escapesLine(codePoint: number): boolean {
+  return (
+    codePoint < 0x20 ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    codePoint === 0x2028 ||
+    codePoint === 0x2029 ||
+    codePoint === 0x061c ||
+    codePoint === 0x200e ||
+    codePoint === 0x200f ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069) ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)
+  );
 }

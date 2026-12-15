@@ -167,7 +167,7 @@ describe('an error of the caller', () => {
     const error = thrown(() => regex.matches(`${SECRET}é`));
     expect(error).toBeInstanceOf(RangeError);
     expect(error.message).toBe(
-      'the general category source returned "LC" for U+00E9, which is not a two-letter general' +
+      "the general category source returned 'LC' for U+00E9, which is not a two-letter general" +
         ' category other than Cs',
     );
     expectNothingOfTheInput(error);
