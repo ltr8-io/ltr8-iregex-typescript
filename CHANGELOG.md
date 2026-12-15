@@ -38,11 +38,6 @@ What breaks:
   `pattern is longer than the maximum length of 1024 in code points`, and it holds nothing of the
   pattern. A pattern longer than 8,192 is not read
   ([#18](https://github.com/ltr8-io/ltr8-iregex/issues/18)).
-- **The `RangeError` for a category source's answer quotes the answer by ltr8-unicode-units'
-  quotation**, in double quotes, where 1.0.0 uses single quotes. The answer is the caller's own
-  source's, and is no part of the pattern or the input; the message names the code point the
-  source was asked about, as 1.0.0 does
-  ([#31](https://github.com/ltr8-io/ltr8-iregex/issues/31)).
 
 What else changes:
 

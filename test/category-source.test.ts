@@ -1,4 +1,3 @@
-import { quote } from '@ltr8/unicode-units';
 import { describe, expect, it } from 'vitest';
 import { hostGeneralCategory } from '../src/hostCategories.js';
 import { parseIRegex } from '../src/index.js';
@@ -50,24 +49,26 @@ describe('an I-Regexp category source', () => {
       expect(regex.matches('a')).toBe(true);
       expect(() => regex.matches('b\u00E9')).toThrow(
         new RangeError(
-          `the general category source returned "${answer}" for U+00E9, which is not a two-letter` +
+          `the general category source returned '${answer}' for U+00E9, which is not a two-letter` +
             ' general category other than Cs',
         ),
       );
     },
   );
 
-  /** An answer is data from outside, so its message quotes it by ltr8-unicode-units' quotation. */
-  it('quotes an answer it refuses by the quotation', () => {
-    const answer = `L\u202E\n"${'x'.repeat(50)}`;
+  /**
+   * An answer is the caller's own data, shown whole in single quotes as every port shows it, with
+   * what could break, forge or reorder a log line written `\uXXXX`.
+   */
+  it('shows an answer it refuses whole, escaping what could break a log line', () => {
+    const answer = `L\u202E\n"${'x'.repeat(50)}\uD800`;
     const regex = parseIRegex('\\p{L}', () => answer);
     expect(() => regex.matches('z')).toThrow(
       new RangeError(
-        `the general category source returned ${quote(answer)} for U+007A, which is not a` +
-          ' two-letter general category other than Cs',
+        `the general category source returned 'L\\u202E\\u000A"${'x'.repeat(50)}\\uD800' for ` +
+          'U+007A, which is not a two-letter general category other than Cs',
       ),
     );
-    expect(quote(answer)).toBe(`"L\\u202E\\u000A\\u0022${'x'.repeat(36)}..."`);
   });
 
   it('is refused an answer that is no string', () => {

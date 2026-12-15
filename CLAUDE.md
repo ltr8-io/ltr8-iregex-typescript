@@ -228,10 +228,10 @@ Each is easy to break silently; the test that holds it is named.
   constraint error's message is its description, which states the limit. The errors' own fields
   are exactly `name`, `description` and `position`, or `name`, `constraint` and `description`
   (`no-input.test.ts`, `refusal-message.test.ts`, and every message of the suite). A category
-  source's answer a `RangeError` refuses is quoted by ltr8-unicode-units' `quote`, being the
-  caller's own source's answer and no part of the pattern, and the message names the code point
-  asked about, which the hub's differential harness compares between ports
-  (`category-source.test.ts`).
+  source's answer a `RangeError` refuses is shown whole in single quotes, what could break, forge
+  or reorder a log line written `\uXXXX`, being the caller's own source's answer and no part of
+  the pattern; the message names the code point asked about. The hub's differential harness
+  compares both between ports, every port showing the answer so (`category-source.test.ts`).
 - `IRegexSyntaxError.position` is the code-point index of the first code point of the construct
   refused, a construct cut short by the end included (`refusal-position.test.ts`).
 - An input holding a lone surrogate matches no pattern, and the category source is never asked
