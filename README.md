@@ -21,7 +21,8 @@ alike, by RFC 9485 and the project's conformance suite, and no port is the refer
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a pattern's code points
+  and quotes a refused one. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -80,16 +81,16 @@ four types. The syntax tree and the compiled automaton are not exported.
 
 The limit is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
 protects a program that takes patterns from elsewhere and sets no limit of its own. A length is the
-pattern's in UTF-8, in bytes, whatever the language of the port, so that every port refuses the same
-patterns: a character of ASCII is one, any other two to four, and a lone surrogate counts as three.
-A caller who needs longer patterns makes a parser that admits them, once, and parses any number with
-it:
+pattern's in code points, whatever the language of the port, so that every port refuses the same
+patterns: every character is one, a supplementary character as much as a character of ASCII, and a
+lone surrogate is one. A caller who needs longer patterns makes a parser that admits them, once, and
+parses any number with it:
 
 ```ts
 import { iregexParser } from '@ltr8/iregex';
 
 const parser = iregexParser({ maxLength: 4096 });
-const skus = parser.parse(longPattern); // up to 4,096 bytes of UTF-8
+const skus = parser.parse(longPattern); // up to 4,096 code points
 ```
 
 - `maxLength` is an integer from 1 to 8,192, and `minLength`, 0 by default, one from 0 to the
@@ -106,7 +107,7 @@ const skus = parser.parse(longPattern); // up to 4,096 bytes of UTF-8
   } catch (error) {
     if (error instanceof IRegexConstraintError) {
       error.constraint; // 'MAX_LENGTH'
-      error.description; // pattern is longer than the maximum length of 1024 in UTF-8 bytes
+      error.description; // pattern is longer than the maximum length of 1024 in code points
     }
   }
   ```
@@ -255,13 +256,19 @@ the function throws propagates from `matches`.
   position and the pattern.
 - **`position` counts code points, not UTF-16 units.** A pattern holding a supplementary character
   before the refusal has a `position` smaller than the index a `string` method would use.
-- **A refusal's message can be logged whatever the pattern.** `message` shows a pattern longer than
-  64 code points as the 64 around the position refused, each end cut off marked `...`, and shows a
-  control character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control
-  (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a lone surrogate as `\uXXXX`, in
-  the pattern and in the description alike, so a pattern cannot break, forge or reorder a line of a
-  log. A pattern refused for its length is shown the same way, from its start. `pattern` is the
-  pattern exactly as passed:
+- **A refusal's message can be logged whatever the pattern.** `message` quotes the pattern by
+  ltr8-unicode-units' quotation, the one every ltr8 library gives, with one change for a backslash.
+  It is in double quotes, and each control character, U+2028, U+2029, `"`, lone surrogate and
+  invisible character (a bidirectional control, a format character, a Hangul filler and the like,
+  by a frozen set) is written `\uXXXX`, or `\u{XXXXX}` beyond U+FFFF. A backslash is written as
+  itself, and as `\u005C` only before a `u`: RFC 9485 has no `\u` escape, so every escape of a
+  pattern reads as written and every `\u` of a message is the quotation's own. A pattern longer than
+  40 code points is quoted as the 40 from `max(0, min(position - 20, length - 40))`, so that the
+  position sits near the middle, with `...` inside the quotes at each end cut off. A pattern
+  refused for its length is quoted from its start. A piece of the pattern the description quotes
+  between single quotes is written the same way: `'\d'`, but `'\u005Cu'`. So a pattern cannot
+  break, forge or reorder a line of a log, and the message holds nothing of it beyond the quotation
+  and those pieces. `pattern` is the pattern exactly as passed:
 
   ```ts
   try {

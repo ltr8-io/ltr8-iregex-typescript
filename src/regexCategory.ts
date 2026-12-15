@@ -1,4 +1,4 @@
-import { showCodePoints } from './errors.js';
+import { codePointName, quote } from '@ltr8/unicode-units';
 
 /**
  * The Unicode general categories RFC 9485's grammar admits in `\p{..}` and `\P{..}`: the seven
@@ -111,13 +111,10 @@ export function categoryBitOf(codePoint: number, generalCategory: GeneralCategor
   const bit = typeof answer === 'string' ? LEAF_BITS.get(answer) : undefined;
   if (bit === undefined) {
     const returned =
-      typeof answer === 'string'
-        ? `'${showCodePoints(answer)}'`
-        : `a value of type ${typeof answer}`;
-    const at = codePoint.toString(16).toUpperCase().padStart(4, '0');
+      typeof answer === 'string' ? quote(answer) : `a value of type ${typeof answer}`;
     throw new RangeError(
-      `the general category source returned ${returned} for U+${at}, which is not a two-letter` +
-        ' general category other than Cs',
+      `the general category source returned ${returned} for ${codePointName(codePoint)},` +
+        ' which is not a two-letter general category other than Cs',
     );
   }
   return bit;
