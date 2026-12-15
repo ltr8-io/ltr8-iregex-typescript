@@ -7,9 +7,8 @@ the host's `RegExp`: it is a laxer superset and not ReDoS-safe. The one use of i
 `\p{gc=..}` escape, there being no other way to ask.
 
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
-nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a pattern's code points
-and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
-and that.
+nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a pattern's code
+points, and `scripts/smoke.sh` checks that the archive installs nothing but itself and that.
 
 `README.md` is the account a consumer reads.
 
@@ -221,15 +220,18 @@ Each is easy to break silently; the test that holds it is named.
 - A class or category escape compiles once to a test that every copy shares; a test is a binary
   search and at most one question to the category source, never a pass over the members
   (`code-point-set.test.ts`).
-- What a message quotes of the pattern is `quotePattern`'s (`src/quotePattern.ts`), the suite
-  README's rule: ltr8-unicode-units' `quote`, escaped by its frozen set, then each `\u005C` not
-  followed by a `u` written as a backslash, exact because every backslash `quote` writes begins an
-  escape. A syntax error quotes the 40 code points from `max(0, min(position - 20, length - 40))`,
-  `...` inside the quotes at each end cut off; a constraint error quotes from the start. A piece a
-  description quotes goes through `quotePiece`, `escape` and the same pass, the escape's own
-  backslash included. The message holds nothing else of the pattern (`refusal-message.test.ts`,
-  and every message of the suite). A category source's answer a `RangeError` refuses is quoted by
-  `quote` alone, being no pattern (`category-source.test.ts`).
+- A refusal holds nothing of the pattern, as the suite README's rule (The tools) states for every
+  port: no message, field or cause of `IRegexSyntaxError` or `IRegexConstraintError` holds a
+  character of the pattern or a value made from it, a quantifier's bounds or a category's name
+  among them, and neither error keeps a host's error as its cause. A syntax error's `description`
+  is one of the README's fixed set and its message is `<description> (at position N)`; a
+  constraint error's message is its description, which states the limit. The errors' own fields
+  are exactly `name`, `description` and `position`, or `name`, `constraint` and `description`
+  (`no-input.test.ts`, `refusal-message.test.ts`, and every message of the suite). A category
+  source's answer a `RangeError` refuses is quoted by ltr8-unicode-units' `quote`, being the
+  caller's own source's answer and no part of the pattern, and the message names the code point
+  asked about, which the hub's differential harness compares between ports
+  (`category-source.test.ts`).
 - `IRegexSyntaxError.position` is the code-point index of the first code point of the construct
   refused, a construct cut short by the end included (`refusal-position.test.ts`).
 - An input holding a lone surrogate matches no pattern, and the category source is never asked

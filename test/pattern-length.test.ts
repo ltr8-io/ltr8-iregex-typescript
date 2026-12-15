@@ -1,4 +1,4 @@
-import { codePointLength, quote } from '@ltr8/unicode-units';
+import { codePointLength } from '@ltr8/unicode-units';
 import { describe, expect, it } from 'vitest';
 import {
   IRegexConstraintError,
@@ -91,7 +91,7 @@ describe('the length of an I-Regexp pattern', () => {
     [1024, iregexParser().parse],
     [1024, (pattern: string) => parseIRegex(pattern, () => 'Lu')],
     [8192, LONGEST.parse],
-  ])('is refused past %i, the pattern shown from its start', (limit, parse) => {
+  ])('is refused past %i, the limit stated', (limit, parse) => {
     const pattern = `${smile.repeat(limit)}a`;
     const error = thrownBy(() => parse(pattern)) as IRegexConstraintError;
     expect(error).toBeInstanceOf(IRegexConstraintError);
@@ -99,9 +99,7 @@ describe('the length of an I-Regexp pattern', () => {
     expect(error.description).toBe(
       `pattern is longer than the maximum length of ${String(limit)} in code points`,
     );
-    expect(error.message).toBe(`${error.description} (in ${quote(pattern)})`);
-    expect(error.message).toBe(`${error.description} (in "${smile.repeat(40)}...")`);
-    expect(error.pattern).toBe(pattern);
+    expect(error.message).toBe(error.description);
   });
 
   /** So that a caller tells a pattern the library declines from text that is no I-Regexp. */

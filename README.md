@@ -21,8 +21,8 @@ alike, by RFC 9485 and the project's conformance suite, and no port is the refer
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- One dependency, `@ltr8/unicode-units`, of the same family, which counts a pattern's code points
-  and quotes a refused one. Nothing outside the family.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a pattern's code points.
+  Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -50,25 +50,24 @@ try {
 } catch (error) {
   if (error instanceof IRegexSyntaxError) {
     error.position; // 0
-    error.description; // '\d' is not a valid I-Regexp escape
-    error.message; // '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+    error.description; // invalid I-Regexp escape
+    error.message; // invalid I-Regexp escape (at position 0)
   }
 }
 ```
 
 ## The public surface
 
-| Task                                 | Export and member                                                       |
-| ------------------------------------ | ----------------------------------------------------------------------- |
-| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`                    |
-| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                                 |
-| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`               |
-| Test a whole string                  | `IRegex.matches(input)`                                                 |
-| Get the source back                  | `IRegex.pattern`                                                        |
-| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`                  |
-| The pattern refused, whole           | `IRegexSyntaxError.pattern`                                             |
-| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `description`, `message`, `pattern` |
-| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`                |
+| Task                                 | Export and member                                            |
+| ------------------------------------ | ------------------------------------------------------------ |
+| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`         |
+| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                      |
+| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`    |
+| Test a whole string                  | `IRegex.matches(input)`                                      |
+| Get the source back                  | `IRegex.pattern`                                             |
+| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`       |
+| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `description`, `message` |
+| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`     |
 
 That is the whole of it, with the type `IRegexParserOptions`: two functions, two error classes and
 four types. The syntax tree and the compiled automaton are not exported.
@@ -253,31 +252,29 @@ the function throws propagates from `matches`.
   `IRegexConstraintError`. `position` is the index, counted in code points from 0, of the first code
   point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
   first character of a class range, the quantifier of a piece. A construct cut short by the end of
-  the pattern is reported at its start. `description` is the reason alone; `message` adds the
-  position and the pattern.
+  the pattern is reported at its start. `description` is the kind of fault alone; `message` adds the
+  position.
 - **`position` counts code points, not UTF-16 units.** A pattern holding a supplementary character
   before the refusal has a `position` smaller than the index a `string` method would use.
-- **A refusal's message can be logged whatever the pattern.** `message` quotes the pattern by
-  ltr8-unicode-units' quotation, the one every ltr8 library gives, with one change for a backslash.
-  It is in double quotes, and each control character, U+2028, U+2029, `"`, lone surrogate and
-  invisible character (a bidirectional control, a format character, a Hangul filler and the like,
-  by a frozen set) is written `\uXXXX`, or `\u{XXXXX}` beyond U+FFFF. A backslash is written as
-  itself, and as `\u005C` only before a `u`: RFC 9485 has no `\u` escape, so every escape of a
-  pattern reads as written and every `\u` of a message is the quotation's own. A pattern longer than
-  40 code points is quoted as the 40 from `max(0, min(position - 20, length - 40))`, so that the
-  position sits near the middle, with `...` inside the quotes at each end cut off. A pattern
-  refused for its length is quoted from its start. A piece of the pattern the description quotes
-  between single quotes is written the same way: `'\d'`, but `'\u005Cu'`. So a pattern cannot
-  break, forge or reorder a line of a log, and the message holds nothing of it beyond the quotation
-  and those pieces. `pattern` is the pattern exactly as passed:
+- **A refusal holds nothing of the pattern**, so it can be logged whatever the pattern holds. No
+  message, field or cause of either error holds a character of the pattern or a value made from
+  it, such as a quantifier's bounds or a category's name, so a pattern cannot break, forge or
+  reorder a line of a log through it. A syntax error's `description` names the kind of fault, one
+  of a fixed set that every port gives, and its `message` is the description and the position. A
+  constraint error's `message` is its description, which states the limit passed. A caller that
+  shows the pattern beside a refusal keeps the pattern it passed and quotes it itself, with
+  `quote` of `@ltr8/unicode-units`:
 
   ```ts
+  import { quote } from '@ltr8/unicode-units';
+
+  const pattern = 'ok\n\\d';
   try {
-    parseIRegex('ok\n\\d');
+    parseIRegex(pattern);
   } catch (error) {
     if (error instanceof IRegexSyntaxError) {
-      error.message; // '\d' is not a valid I-Regexp escape (at position 3 in "ok\u000A\d")
-      error.pattern; // 'ok\n\\d', its line feed included
+      error.message; // invalid I-Regexp escape (at position 3)
+      `${error.message} in ${quote(pattern)}`; // ... in "ok\u000A\u005Cd"
     }
   }
   ```

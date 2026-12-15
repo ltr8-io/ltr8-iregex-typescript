@@ -57,7 +57,7 @@ describe('an I-Regexp category source', () => {
     },
   );
 
-  /** An answer is data from outside, so its message quotes it as a refused pattern is quoted. */
+  /** An answer is data from outside, so its message quotes it by ltr8-unicode-units' quotation. */
   it('quotes an answer it refuses by the quotation', () => {
     const answer = `L\u202E\n"${'x'.repeat(50)}`;
     const regex = parseIRegex('\\p{L}', () => answer);

@@ -44,22 +44,17 @@ export const MAX_INSTRUCTIONS = 200_000;
 const ANY_CHAR: CodePointTest = (codePoint) => codePoint !== 0x0a && codePoint !== 0x0d;
 
 /**
- * Compiles `tree` (parsed from `pattern`, kept only for the error this throws) to a program
- * ending in a {@link MATCH}, its `\p{..}` judged by `generalCategory`.
+ * Compiles `tree` to a program ending in a {@link MATCH}, its `\p{..}` judged by
+ * `generalCategory`.
  *
  * @throws IRegexSyntaxError if the program would exceed {@link MAX_INSTRUCTIONS}, at the
  *   position of the construct that crosses the limit.
  */
-export function compileNfa(
-  tree: RegexNode,
-  pattern: string,
-  generalCategory: GeneralCategorySource,
-): NfaProgram {
+export function compileNfa(tree: RegexNode, generalCategory: GeneralCategorySource): NfaProgram {
   const size = sizeOf(tree) + 1;
   if (size > MAX_INSTRUCTIONS) {
     throw new IRegexSyntaxError(
       'pattern expands to too many states to compile',
-      pattern,
       crossing(tree, MAX_INSTRUCTIONS - 1),
     );
   }

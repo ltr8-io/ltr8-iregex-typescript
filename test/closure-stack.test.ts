@@ -114,7 +114,7 @@ describe('the closures of an I-Regexp program', () => {
           beside === '' ? randomPattern(rnd, 3) : `(${randomPattern(rnd, 3)})${beside}`;
         const tree = parseTree(pattern);
         const regex = parseIRegex(pattern);
-        const program = compileNfa(tree, pattern, hostGeneralCategory);
+        const program = compileNfa(tree, hostGeneralCategory);
         for (const input of inputs) {
           const expected = ends(tree, input, new Set([0])).has(input.length);
           expect(regex.matches(input), `"${pattern}" on "${input}"`).toBe(expected);
