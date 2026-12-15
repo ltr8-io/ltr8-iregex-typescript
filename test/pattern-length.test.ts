@@ -1,3 +1,4 @@
+import { codePointLength, quote } from '@ltr8/unicode-units';
 import { describe, expect, it } from 'vitest';
 import {
   IRegexConstraintError,
@@ -25,11 +26,64 @@ function thrownBy(task: () => unknown): unknown {
 describe('the length of an I-Regexp pattern', () => {
   const smile = '\u{1F600}';
 
-  /** The figures README.md states, in bytes of UTF-8: a supplementary character is four. */
+  /** The figures README.md states, in code points: a supplementary character is one. */
   it('is at most 1,024 by default, and 8,192 at most', () => {
-    expect(Buffer.byteLength(parseIRegex(smile.repeat(256)).pattern)).toBe(1024);
-    expect(Buffer.byteLength(LONGEST.parse(smile.repeat(2048)).pattern)).toBe(8192);
+    expect(codePointLength(parseIRegex(smile.repeat(1024)).pattern)).toBe(1024);
+    expect(codePointLength(LONGEST.parse(smile.repeat(8192)).pattern)).toBe(8192);
     expect(() => iregexParser({ maxLength: 8193 })).toThrow(RangeError);
+  });
+
+  /**
+   * Code points, not UTF-8 bytes nor UTF-16 units: each character counts one, whatever its width.
+   */
+  it.each([
+    [`\u00E9\u20AC${smile}`, 3],
+    [smile.repeat(3), 3],
+    ['a\u{10FFFF}b', 3],
+    ['\u0000\u007F\u0080\u07FF\u0800\uFFFD', 6],
+  ])('counts %j as %i code points', (pattern, length) => {
+    expect(iregexParser({ minLength: length, maxLength: length }).parse(pattern).pattern).toBe(
+      pattern,
+    );
+    expect(thrownBy(() => iregexParser({ maxLength: length - 1 }).parse(pattern))).toHaveProperty(
+      'constraint',
+      'MAX_LENGTH',
+    );
+    expect(thrownBy(() => iregexParser({ minLength: length + 1 }).parse(pattern))).toHaveProperty(
+      'constraint',
+      'MIN_LENGTH',
+    );
+  });
+
+  it('admits a pattern past the limit in UTF-8 bytes and within it in code points', () => {
+    // 1,024 characters of three bytes each are 3,072 bytes; one of two or four is past a limit of 1.
+    expect(parseIRegex('\u20AC'.repeat(1024)).pattern).toHaveLength(1024);
+    expect(iregexParser({ maxLength: 1 }).parse(smile).pattern).toBe(smile);
+    expect(iregexParser({ maxLength: 1 }).parse('\u00E9').pattern).toBe('\u00E9');
+  });
+
+  it('refuses a pattern within the least length in UTF-8 bytes and below it in code points', () => {
+    for (const pattern of ['\u00E9', '\u20AC', smile]) {
+      const error = thrownBy(() => iregexParser({ minLength: 2 }).parse(pattern));
+      expect(error).toBeInstanceOf(IRegexConstraintError);
+      expect((error as IRegexConstraintError).constraint).toBe('MIN_LENGTH');
+    }
+  });
+
+  it('counts a lone surrogate one, before the grammar refuses it', () => {
+    const lone = String.fromCharCode(0xd800);
+    // One code point is within a greatest length of 1, so the grammar judges it.
+    expect(thrownBy(() => iregexParser({ maxLength: 1 }).parse(lone))).toBeInstanceOf(
+      IRegexSyntaxError,
+    );
+    expect(thrownBy(() => iregexParser({ maxLength: 1 }).parse(`${lone}a`))).toHaveProperty(
+      'constraint',
+      'MAX_LENGTH',
+    );
+    expect(thrownBy(() => iregexParser({ minLength: 2 }).parse(lone))).toHaveProperty(
+      'constraint',
+      'MIN_LENGTH',
+    );
   });
 
   it.each([
@@ -38,14 +92,15 @@ describe('the length of an I-Regexp pattern', () => {
     [1024, (pattern: string) => parseIRegex(pattern, () => 'Lu')],
     [8192, LONGEST.parse],
   ])('is refused past %i, the pattern shown from its start', (limit, parse) => {
-    const pattern = `${smile.repeat(limit / 4)}a`;
+    const pattern = `${smile.repeat(limit)}a`;
     const error = thrownBy(() => parse(pattern)) as IRegexConstraintError;
     expect(error).toBeInstanceOf(IRegexConstraintError);
     expect(error.constraint).toBe('MAX_LENGTH');
     expect(error.description).toBe(
-      `pattern is longer than the maximum length of ${String(limit)} in UTF-8 bytes`,
+      `pattern is longer than the maximum length of ${String(limit)} in code points`,
     );
-    expect(error.message).toBe(`${error.description} (in "${smile.repeat(64)}...")`);
+    expect(error.message).toBe(`${error.description} (in ${quote(pattern)})`);
+    expect(error.message).toBe(`${error.description} (in "${smile.repeat(40)}...")`);
     expect(error.pattern).toBe(pattern);
   });
 

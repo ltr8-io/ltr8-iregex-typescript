@@ -9,7 +9,7 @@
     "email": "oobles@users.noreply.github.com",
     "url": "https://litterat.io/"
   },
-  "description": "I-Regexp (RFC 9485): parses a pattern against the RFC's grammar and tests whether a whole string matches it, in linear time. Zero dependencies.",
+  "description": "I-Regexp (RFC 9485): parses a pattern against the RFC's grammar and tests whether a whole string matches it, in linear time. Its one dependency is @ltr8/unicode-units.",
   "keywords": [
     "i-regexp",
     "iregexp",
@@ -77,5 +77,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.68.0",
     "vitest": "4.1.11"
+  },
+  "dependencies": {
+    "@ltr8/unicode-units": "^1.0.0"
   }
 }

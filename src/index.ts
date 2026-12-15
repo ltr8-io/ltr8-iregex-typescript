@@ -1,7 +1,9 @@
 /**
  * An implementation of I-Regexp, the interoperable regular expression format of RFC 9485.
  *
- * It names no type of any other library, carries no Unicode data and has no dependency.
+ * It names no type of any other library and carries no Unicode data. Its one dependency is
+ * `@ltr8/unicode-units`, of the same family, which counts a pattern's code points and quotes a
+ * refused one.
  *
  * {@link parseIRegex} validates a pattern against the RFC's grammar (`parse.ts`), rejecting
  * anything outside the interoperable subset — `\d`/`\w`/`\s`, character-class subtraction,
@@ -11,8 +13,8 @@
  * so no ReDoS). What is published is the pattern, the match and the refusal: the syntax tree and
  * the automaton are the library's own.
  *
- * **A pattern is bounded where it is parsed, never where it is matched.** It is at most 1,024 bytes
- * of UTF-8 long, or up to 8,192 where a parser of {@link iregexParser} says so, and a longer one is
+ * **A pattern is bounded where it is parsed, never where it is matched.** It is at most 1,024 code
+ * points long, or up to 8,192 where a parser of {@link iregexParser} says so, and a longer one is
  * refused, as an {@link IRegexConstraintError}, before its grammar is judged. A bounded quantifier
  * repeats its atom when compiled, so `a{0,1000000}` or the nested `(a{1000}){1000}` would compile
  * to an enormous automaton; RFC 9485 allows an implementation to limit such quantifiers, and a
@@ -32,12 +34,12 @@
 export { IRegexConstraintError, IRegexSyntaxError } from './errors.js';
 export type { GeneralCategorySource } from './regexCategory.js';
 
+import { isLongerThanCodePoints, isShorterThanCodePoints } from '@ltr8/unicode-units';
 import { IRegexConstraintError } from './errors.js';
 import { hostGeneralCategory } from './hostCategories.js';
 import { compileNfa } from './nfa.js';
 import { parseTree } from './parse.js';
 import { matcherOf } from './pike.js';
-import { isLongerThan, isShorterThan } from './utf8-length.js';
 import type { GeneralCategorySource } from './regexCategory.js';
 
 const DEFAULT_MAX_LENGTH = 1024;
@@ -72,7 +74,7 @@ export interface IRegex {
  * `generalCategory` judges `\p{..}` and `\P{..}`; the host's own Unicode data does where it is
  * absent. It lets a caller judge by the Unicode version it means.
  *
- * @throws IRegexConstraintError if `pattern` is longer than 1,024 bytes of UTF-8; a parser of
+ * @throws IRegexConstraintError if `pattern` is longer than 1,024 code points; a parser of
  *   {@link iregexParser} may admit more.
  * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp, or passes the expansion or the
  *   nesting limit; `position` is a code-point index into `pattern`.
@@ -86,7 +88,7 @@ export function parseIRegex(
 
 /**
  * The options of {@link iregexParser}, each at its default where it is absent. A length is the
- * pattern's in UTF-8, in bytes, and a lone surrogate, which UTF-8 does not have, counts as three.
+ * pattern's in code points: a character beyond U+FFFF counts one, and so does a lone surrogate.
  */
 export interface IRegexParserOptions {
   /** The least length of a pattern, an integer of 0 or more; 0, every length, by default. */
@@ -141,12 +143,12 @@ export function iregexParser({
   }
   return {
     parse: (pattern) => {
-      if (isShorterThan(pattern, minLength)) {
-        const description = `pattern is shorter than the minimum length of ${String(minLength)} in UTF-8 bytes`;
+      if (isShorterThanCodePoints(pattern, minLength)) {
+        const description = `pattern is shorter than the minimum length of ${String(minLength)} in code points`;
         throw new IRegexConstraintError('MIN_LENGTH', description, pattern);
       }
-      if (isLongerThan(pattern, maxLength)) {
-        const description = `pattern is longer than the maximum length of ${String(maxLength)} in UTF-8 bytes`;
+      if (isLongerThanCodePoints(pattern, maxLength)) {
+        const description = `pattern is longer than the maximum length of ${String(maxLength)} in code points`;
         throw new IRegexConstraintError('MAX_LENGTH', description, pattern);
       }
       const matches = matcherOf(compileNfa(parseTree(pattern), pattern, generalCategory));

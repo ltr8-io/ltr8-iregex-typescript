@@ -1,10 +1,15 @@
 # @ltr8/iregex — RFC 9485 I-Regexp
 
 A TypeScript library: `src/parse.ts` reads a pattern into a tree, `src/nfa.ts` compiles the tree,
-and `src/pike.ts` matches whole strings against the result without backtracking. It depends on
-nothing. Never delegate to the host's `RegExp`: it is a laxer superset and not ReDoS-safe. The one
-use of it is `src/hostCategories.ts`, which asks the host for a code point's General_Category
-through a `\p{gc=..}` escape, there being no other way to ask.
+and `src/pike.ts` matches whole strings against the result without backtracking. Never delegate to
+the host's `RegExp`: it is a laxer superset and not ReDoS-safe. The one use of it is
+`src/hostCategories.ts`, which asks the host for a code point's General_Category through a
+`\p{gc=..}` escape, there being no other way to ask.
+
+Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
+nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a pattern's code points
+and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
+and that.
 
 `README.md` is the account a consumer reads.
 
@@ -164,8 +169,8 @@ ltr8-io/ltr8-iregex-typescript --allow-stage-publish` makes it again.
 
 ## Conventions
 
-- No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
-  `src/`, which `tsconfig.json`'s empty `types` enforces.
+- No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
+  built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data. The only classes are the two errors, since `instanceof` and a stack
   trace need one.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
@@ -193,11 +198,11 @@ Each is easy to break silently; the test that holds it is named.
 - The syntax tree and the category vocabulary are not exported; the runtime exports are exactly
   `parseIRegex`, `iregexParser`, `IRegexSyntaxError` and `IRegexConstraintError`, a parsed pattern
   has exactly `pattern` and `matches`, and a parser exactly `parse` (`surface.test.ts`).
-- Every parse is one of `iregexParser`'s, which judges the pattern's length first, in bytes of
-  UTF-8: 1,024 by default and 8,192 at most. Its options are checked at run time, a `NaN` admitting
-  every pattern otherwise (`pattern-length.test.ts`, and the suite's `lengths` family).
-  `utf8-length.ts` has the two checks, each a yes or a no (`utf8-length.test.ts`). A test that needs
-  a pattern longer than any parser admits uses `helpers.ts`'s `matcherOfAny`.
+- Every parse is one of `iregexParser`'s, which judges the pattern's length first, in code points,
+  a lone surrogate one, by ltr8-unicode-units' bounds: 1,024 by default and 8,192 at most. Its
+  options are checked at run time, a `NaN` admitting every pattern otherwise
+  (`pattern-length.test.ts`, and the suite's `lengths` family). A test that needs a pattern longer
+  than any parser admits uses `helpers.ts`'s `matcherOfAny`.
 - `IRegexConstraintError` has no position, and neither it nor `IRegexSyntaxError` extends the other
   (`pattern-length.test.ts`).
 - A parse judges the expansion limit and compiles; `matches` throws neither of the parse's errors.
@@ -216,8 +221,15 @@ Each is easy to break silently; the test that holds it is named.
 - A class or category escape compiles once to a test that every copy shares; a test is a binary
   search and at most one question to the category source, never a pass over the members
   (`code-point-set.test.ts`).
-- Whatever a description or message quotes of the pattern goes through `showCodePoints`, and the
-  message shows at most 64 code points of the pattern (`refusal-message.test.ts`).
+- What a message quotes of the pattern is `quotePattern`'s (`src/quotePattern.ts`), the suite
+  README's rule: ltr8-unicode-units' `quote`, escaped by its frozen set, then each `\u005C` not
+  followed by a `u` written as a backslash, exact because every backslash `quote` writes begins an
+  escape. A syntax error quotes the 40 code points from `max(0, min(position - 20, length - 40))`,
+  `...` inside the quotes at each end cut off; a constraint error quotes from the start. A piece a
+  description quotes goes through `quotePiece`, `escape` and the same pass, the escape's own
+  backslash included. The message holds nothing else of the pattern (`refusal-message.test.ts`,
+  and every message of the suite). A category source's answer a `RangeError` refuses is quoted by
+  `quote` alone, being no pattern (`category-source.test.ts`).
 - `IRegexSyntaxError.position` is the code-point index of the first code point of the construct
   refused, a construct cut short by the end included (`refusal-position.test.ts`).
 - An input holding a lone surrogate matches no pattern, and the category source is never asked

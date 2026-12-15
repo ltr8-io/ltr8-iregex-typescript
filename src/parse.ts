@@ -1,4 +1,5 @@
-import { IRegexSyntaxError, showCodePoints } from './errors.js';
+import { IRegexSyntaxError } from './errors.js';
+import { quotePiece } from './quotePattern.js';
 import { type RegexCategory, isRegexCategory } from './regexCategory.js';
 
 /**
@@ -147,7 +148,7 @@ interface Quant {
  * blocks, non-greedy quantifiers — is an {@link IRegexSyntaxError}, no separate rejection pass
  * needed. Each refusal is reported at the first code point of the construct refused, which is why
  * a production records where it starts before it advances. A fragment of the pattern a
- * description quotes is shown as {@link showCodePoints} makes it.
+ * description quotes is written by {@link quotePiece}, the backslash of an escape included.
  *
  * The groups open are kept on a stack of their own rather than the call stack, so that a parse
  * takes the same call stack however deeply the pattern nests; {@link MAX_NESTING} bounds that
@@ -203,7 +204,7 @@ export function parseTree(pattern: string): RegexNode {
   }
 
   function display(codePoint: number): string {
-    return showCodePoints(String.fromCodePoint(codePoint));
+    return quotePiece(String.fromCodePoint(codePoint));
   }
 
   /** The pattern's code points `[from, to)` as text. */
@@ -331,7 +332,7 @@ export function parseTree(pattern: string): RegexNode {
       const cut = to - from > CATEGORY_NAME_SHOWN;
       const quoted = cut ? `${text(from, from + CATEGORY_NAME_SHOWN)}...` : text(from, to);
       throw error(
-        `'\\${complement ? 'P' : 'p'}{${showCodePoints(quoted)}}' is not a valid I-Regexp Unicode category`,
+        `'${quotePiece(`\\${complement ? 'P' : 'p'}{${quoted}}`)}' is not a valid I-Regexp Unicode category`,
         start,
       );
     }
@@ -383,7 +384,10 @@ export function parseTree(pattern: string): RegexNode {
           advance(); // '-'
           const hi = ccChar();
           if (hi < lo) {
-            throw error(`character range '${display(lo)}-${display(hi)}' is out of order`, low);
+            throw error(
+              `character range '${quotePiece(`${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}`)}' is out of order`,
+              low,
+            );
           }
           members.push({ kind: 'class-range', low: lo, high: hi });
         } else {
@@ -435,7 +439,10 @@ export function parseTree(pattern: string): RegexNode {
         if (isSingleCharEscMeta(c)) {
           decoded = c;
         } else {
-          throw error(`'\\${display(c)}' is not a valid I-Regexp escape`, start);
+          throw error(
+            `'${quotePiece(`\\${String.fromCodePoint(c)}`)}' is not a valid I-Regexp escape`,
+            start,
+          );
         }
     }
     advance();
