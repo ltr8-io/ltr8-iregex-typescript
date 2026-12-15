@@ -1,32 +1,24 @@
-import { quotePattern } from './quotePattern.js';
-
 /**
  * Thrown by `parseIRegex` when a pattern is not an I-Regexp: outside the grammar RFC 9485 defines,
  * or within it and compiling to more than the expansion limit allows or nesting groups deeper
  * than the nesting limit. `IRegex.matches` never throws it, and a pattern refused for its length is
  * an {@link IRegexConstraintError}.
  *
- * `message` is {@link description}, then the position and the pattern, as in
- * `'\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")`. It can be logged whatever the
- * pattern: the pattern is quoted by ltr8-unicode-units' quotation, each control, separator, lone
- * surrogate, `"` and invisible character escaped by its frozen set, and a backslash written as
- * itself but before a `u`, where it is `\u005C` ({@link quotePattern}). A pattern longer than 40
- * code points is quoted as the 40 about the position refused, each end cut off marked `...`
- * inside the quotes. The message holds nothing of the pattern beyond that quotation and the pieces
- * {@link description} quotes. It is for reading; {@link pattern} is the pattern exactly as passed.
+ * `message` is {@link description}, then the position, as in
+ * `invalid I-Regexp escape (at position 0)`. A refusal holds nothing of the pattern: no
+ * character of it, and no value made from it, in its message, its fields or a cause, so that it
+ * can be logged whatever the pattern holds. A caller that shows the pattern beside the refusal
+ * quotes it itself, with `@ltr8/unicode-units`' `quote`.
  */
 export class IRegexSyntaxError extends Error {
   override readonly name = 'IRegexSyntaxError';
 
   /**
-   * Why the pattern was refused, without its position or the pattern, for a caller that words its
-   * own message. A piece of the pattern it quotes between single quotes is written as the message
-   * writes the pattern, the backslash of an escape included: `'\d'`, but `'\u005Cu'`.
+   * Why the pattern was refused, without its position, for a caller that words its own message:
+   * the kind of fault, one of a fixed set the conformance suite lists, such as
+   * `invalid I-Regexp escape` or `character range is out of order`.
    */
   readonly description: string;
-
-  /** The pattern refused, exactly as passed. */
-  readonly pattern: string;
 
   /**
    * The index, counted in **code points** from 0, of the first code point of the construct
@@ -39,13 +31,12 @@ export class IRegexSyntaxError extends Error {
    */
   readonly position: number;
 
-  constructor(description: string, pattern: string, position: number) {
-    super(`${description} (at position ${String(position)} in ${quotePattern(pattern, position)})`);
+  constructor(description: string, position: number) {
+    super(`${description} (at position ${String(position)})`);
     // Restores the prototype chain across the ES5 target that `extends Error` otherwise breaks,
     // so `instanceof` holds for this class and for any subclass.
     Object.setPrototypeOf(this, new.target.prototype);
     this.description = description;
-    this.pattern = pattern;
     this.position = position;
   }
 }
@@ -56,11 +47,9 @@ export class IRegexSyntaxError extends Error {
  * declines it before its grammar is judged, so this is no {@link IRegexSyntaxError} and has no
  * position. `IRegex.matches` never throws it.
  *
- * `message` is {@link description}, then the pattern, as in `pattern is shorter than the minimum
- * length of 3 in code points (in "ab")`. It can be logged whatever the pattern: the pattern is
- * quoted as an {@link IRegexSyntaxError} quotes one, but from its start: its first 40 code points
- * and `...` where more follow. The message holds nothing of it beyond the quotation, and is for
- * reading; {@link pattern} is the pattern exactly as passed.
+ * `message` is {@link description} alone, which states the limit passed, as in `pattern is longer
+ * than the maximum length of 1024 in code points`. It holds nothing of the pattern, as no field
+ * does, so that it can be logged whatever the pattern holds.
  */
 export class IRegexConstraintError extends RangeError {
   override readonly name = 'IRegexConstraintError';
@@ -71,16 +60,12 @@ export class IRegexConstraintError extends RangeError {
    */
   readonly constraint: 'MIN_LENGTH' | 'MAX_LENGTH';
 
-  /** Why the pattern was refused, without the pattern, for a caller that words its own message. */
+  /** Why the pattern was refused, the limit it passed, for a caller that words its own message. */
   readonly description: string;
 
-  /** The pattern refused, exactly as passed. */
-  readonly pattern: string;
-
-  constructor(constraint: 'MIN_LENGTH' | 'MAX_LENGTH', description: string, pattern: string) {
-    super(`${description} (in ${quotePattern(pattern, 0)})`);
+  constructor(constraint: 'MIN_LENGTH' | 'MAX_LENGTH', description: string) {
+    super(description);
     this.constraint = constraint;
     this.description = description;
-    this.pattern = pattern;
   }
 }

@@ -13,7 +13,7 @@ export const LONGEST = iregexParser({ maxLength: 8192 });
  * parser admits.
  */
 export function matcherOfAny(pattern: string): (input: string) => boolean {
-  return matcherOf(compileNfa(parseTree(pattern), pattern, hostGeneralCategory));
+  return matcherOf(compileNfa(parseTree(pattern), hostGeneralCategory));
 }
 
 /** The syntax error `read` makes of `pattern`; fails where it makes none. */

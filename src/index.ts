@@ -2,8 +2,9 @@
  * An implementation of I-Regexp, the interoperable regular expression format of RFC 9485.
  *
  * It names no type of any other library and carries no Unicode data. Its one dependency is
- * `@ltr8/unicode-units`, of the same family, which counts a pattern's code points and quotes a
- * refused one.
+ * `@ltr8/unicode-units`, of the same family, which counts a pattern's code points. A refusal holds
+ * nothing of the pattern; a caller that shows a refused pattern quotes it with that library's
+ * `quote`.
  *
  * {@link parseIRegex} validates a pattern against the RFC's grammar (`parse.ts`), rejecting
  * anything outside the interoperable subset — `\d`/`\w`/`\s`, character-class subtraction,
@@ -145,13 +146,13 @@ export function iregexParser({
     parse: (pattern) => {
       if (isShorterThanCodePoints(pattern, minLength)) {
         const description = `pattern is shorter than the minimum length of ${String(minLength)} in code points`;
-        throw new IRegexConstraintError('MIN_LENGTH', description, pattern);
+        throw new IRegexConstraintError('MIN_LENGTH', description);
       }
       if (isLongerThanCodePoints(pattern, maxLength)) {
         const description = `pattern is longer than the maximum length of ${String(maxLength)} in code points`;
-        throw new IRegexConstraintError('MAX_LENGTH', description, pattern);
+        throw new IRegexConstraintError('MAX_LENGTH', description);
       }
-      const matches = matcherOf(compileNfa(parseTree(pattern), pattern, generalCategory));
+      const matches = matcherOf(compileNfa(parseTree(pattern), generalCategory));
       return { pattern, matches };
     },
   };

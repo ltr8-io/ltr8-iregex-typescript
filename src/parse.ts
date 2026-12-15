@@ -1,5 +1,4 @@
 import { IRegexSyntaxError } from './errors.js';
-import { quotePiece } from './quotePattern.js';
 import { type RegexCategory, isRegexCategory } from './regexCategory.js';
 
 /**
@@ -99,9 +98,6 @@ export type ClassMember = Literal | ClassRange | CategoryEscape;
 /** The deepest nesting of groups admitted. */
 export const MAX_NESTING = 1000;
 
-/** The code points of an unknown category's name that its description quotes. */
-const CATEGORY_NAME_SHOWN = 16;
-
 /**
  * Splits `text` into an array of code points, iterating by code point rather than UTF-16 unit —
  * the string iterator protocol already does this, so a surrogate pair reads as one entry and a
@@ -147,8 +143,8 @@ interface Quant {
  * `\d`/`\w`/`\s`, character-class subtraction, capture/back-references, lookaround, Unicode
  * blocks, non-greedy quantifiers — is an {@link IRegexSyntaxError}, no separate rejection pass
  * needed. Each refusal is reported at the first code point of the construct refused, which is why
- * a production records where it starts before it advances. A fragment of the pattern a
- * description quotes is written by {@link quotePiece}, the backslash of an escape included.
+ * a production records where it starts before it advances. A description names the kind of
+ * fault and holds nothing of the pattern.
  *
  * The groups open are kept on a stack of their own rather than the call stack, so that a parse
  * takes the same call stack however deeply the pattern nests; {@link MAX_NESTING} bounds that
@@ -191,20 +187,16 @@ export function parseTree(pattern: string): RegexNode {
     pos += 1;
   }
 
-  /** Consumes `ch`, or refuses the construct begun at `start` that needed it. */
-  function expect(ch: number, start: number): void {
+  /** Consumes `ch`, or refuses for `description` the construct begun at `start` that needed it. */
+  function expect(ch: number, start: number, description: string): void {
     if (current() !== ch) {
-      throw error(`expected '${display(ch)}'`, start);
+      throw error(description, start);
     }
     pos += 1;
   }
 
   function error(description: string, at = pos): IRegexSyntaxError {
-    return new IRegexSyntaxError(description, pattern, at);
-  }
-
-  function display(codePoint: number): string {
-    return quotePiece(String.fromCodePoint(codePoint));
+    return new IRegexSyntaxError(description, at);
   }
 
   /** The pattern's code points `[from, to)` as text. */
@@ -247,7 +239,7 @@ export function parseTree(pattern: string): RegexNode {
       } else if (c === 0x29 /* ) */) {
         const outer = open.pop();
         if (outer === undefined) {
-          throw error("unexpected ')'");
+          throw error('unexpected closing parenthesis');
         }
         advance();
         const group: Group = { kind: 'group', body: closeLevel(level) };
@@ -265,7 +257,7 @@ export function parseTree(pattern: string): RegexNode {
       }
     }
     if (open.length > 0) {
-      throw error("expected ')'", level.start);
+      throw error('expected a closing parenthesis', level.start);
     }
     return closeLevel(level);
   }
@@ -298,7 +290,7 @@ export function parseTree(pattern: string): RegexNode {
       advance();
       return { kind: 'literal', codePoint: c, position: start };
     }
-    throw error(`unexpected '${display(c)}' where an atom was expected`);
+    throw error('unexpected character where an atom was expected');
   }
 
   /** `SingleCharEsc` (a literal) or `charClassEsc` (`\p`/`\P`). */
@@ -306,7 +298,7 @@ export function parseTree(pattern: string): RegexNode {
     const start = pos;
     advance(); // the backslash
     if (atEnd()) {
-      throw error("trailing '\\' escape", start);
+      throw error('trailing backslash', start);
     }
     const c = current();
     if (c === 0x70 /* p */ || c === 0x50 /* P */) {
@@ -319,22 +311,17 @@ export function parseTree(pattern: string): RegexNode {
   function categoryEscape(start: number): CategoryEscape {
     const complement = current() === 0x50; /* P */
     advance(); // 'p' or 'P'
-    expect(0x7b /* { */, start);
+    expect(0x7b /* { */, start, 'expected an opening brace');
     const from = pos;
     while (!atEnd() && current() !== 0x7d /* } */) {
       advance();
     }
     const to = pos;
-    expect(0x7d /* } */, start);
+    expect(0x7d /* } */, start, 'expected a closing brace');
     // Every name admitted is one or two code points, so a longer one is never built whole.
     const name = to - from <= 2 ? text(from, to) : undefined;
     if (name === undefined || !isRegexCategory(name)) {
-      const cut = to - from > CATEGORY_NAME_SHOWN;
-      const quoted = cut ? `${text(from, from + CATEGORY_NAME_SHOWN)}...` : text(from, to);
-      throw error(
-        `'${quotePiece(`\\${complement ? 'P' : 'p'}{${quoted}}`)}' is not a valid I-Regexp Unicode category`,
-        start,
-      );
+      throw error('invalid I-Regexp Unicode category', start);
     }
     return { kind: 'category-escape', category: name, complement, position: start };
   }
@@ -384,10 +371,7 @@ export function parseTree(pattern: string): RegexNode {
           advance(); // '-'
           const hi = ccChar();
           if (hi < lo) {
-            throw error(
-              `character range '${quotePiece(`${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}`)}' is out of order`,
-              low,
-            );
+            throw error('character range is out of order', low);
           }
           members.push({ kind: 'class-range', low: lo, high: hi });
         } else {
@@ -407,7 +391,7 @@ export function parseTree(pattern: string): RegexNode {
     if (c === 0x5c /* \ */) {
       advance();
       if (atEnd()) {
-        throw error("trailing '\\' in character class", start);
+        throw error('trailing backslash in character class', start);
       }
       return singleCharEsc(start);
     }
@@ -415,7 +399,7 @@ export function parseTree(pattern: string): RegexNode {
       advance();
       return c;
     }
-    throw error(`'${display(c)}' is not valid inside a character class`, start);
+    throw error('invalid character inside a character class', start);
   }
 
   /**
@@ -439,10 +423,7 @@ export function parseTree(pattern: string): RegexNode {
         if (isSingleCharEscMeta(c)) {
           decoded = c;
         } else {
-          throw error(
-            `'${quotePiece(`\\${String.fromCodePoint(c)}`)}' is not a valid I-Regexp escape`,
-            start,
-          );
+          throw error('invalid I-Regexp escape', start);
         }
     }
     advance();
@@ -481,14 +462,14 @@ export function parseTree(pattern: string): RegexNode {
       } else {
         const m = quantExact(start);
         if (m < min) {
-          throw error(`quantifier {${String(min)},${String(m)}} is out of order`, start);
+          throw error('quantifier bounds are out of order', start);
         }
         max = m;
       }
     } else {
       max = min; // {n}
     }
-    expect(0x7d /* } */, start);
+    expect(0x7d /* } */, start, 'expected a closing brace');
     return max === undefined ? { min } : { min, max };
   }
 
