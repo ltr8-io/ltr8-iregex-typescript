@@ -9,9 +9,7 @@ the host's `RegExp`: it is a laxer superset and not ReDoS-safe. The one use of i
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
 nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a pattern's code points
 and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
-and that. Until the units library is published, `package.json` takes it by commit,
-`github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with the published
-version.
+and that.
 
 `README.md` is the account a consumer reads.
 
