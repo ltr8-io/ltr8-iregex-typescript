@@ -63,7 +63,10 @@ export class IRegexSyntaxError extends Error {
 export class IRegexConstraintError extends RangeError {
   override readonly name = 'IRegexConstraintError';
 
-  /** The option that refused the pattern: `minLength`, or `maxLength`, set or by default. */
+  /**
+   * The option that refused the pattern: `minLength`, or `maxLength`, set or by default. A minor
+   * version may add a constraint; a caller that matches every constraint keeps a default case.
+   */
   readonly constraint: 'MIN_LENGTH' | 'MAX_LENGTH';
 
   /** Why the pattern was refused, without the pattern, for a caller that words its own message. */
