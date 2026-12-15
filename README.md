@@ -97,7 +97,8 @@ const skus = parser.parse(longPattern); // up to 4,096 bytes of UTF-8
   is no number. `generalCategory` is the [source of categories](#supplying-the-categories).
 - **A pattern of a refused length is not malformed**, so its refusal is another error.
   `IRegexConstraintError` names the option that refused it, `'MIN_LENGTH'` or `'MAX_LENGTH'`, and
-  has no position. It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the
+  has no position. A minor version may add a constraint; a caller that matches every constraint
+  keeps a default case. It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the
   other:
 
   ```ts
