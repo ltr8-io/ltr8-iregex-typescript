@@ -56,21 +56,55 @@ try {
 }
 ```
 
+A refusal is of one of three kinds, and `isIRegexParserError` answers whether an error is any of
+them: an `IRegexSyntaxError`, for text that is no I-Regexp; an `IRegexConstraintError`, for a
+pattern whose length an option refuses, which moving the option admits; and an `IRegexLimitError`,
+for a pattern past one of the library's limits, which no option moves. A minor version may add a
+kind of refusal, so a caller that matches every kind keeps a default case:
+
+```ts
+import {
+  IRegexConstraintError,
+  IRegexLimitError,
+  IRegexSyntaxError,
+  isIRegexParserError,
+  parseIRegex,
+} from '@ltr8/iregex';
+
+try {
+  parseIRegex(pattern);
+} catch (error) {
+  if (!isIRegexParserError(error)) throw error;
+  if (error instanceof IRegexSyntaxError) {
+    // the text must change
+  } else if (error instanceof IRegexConstraintError) {
+    error.bound; // the minLength or maxLength the pattern was held to
+  } else if (error instanceof IRegexLimitError) {
+    error.limit; // 'EXPANSION', 'NESTING' or 'QUANTITY'
+    error.bound; // 200000, 1000 or 2147483647
+  } else {
+    // a kind a later minor version adds
+  }
+}
+```
+
 ## The public surface
 
-| Task                                 | Export and member                                            |
-| ------------------------------------ | ------------------------------------------------------------ |
-| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`         |
-| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                      |
-| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`    |
-| Test a whole string                  | `IRegex.matches(input)`                                      |
-| Get the source back                  | `IRegex.pattern`                                             |
-| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`       |
-| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `description`, `message` |
-| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`     |
+| Task                                 | Export and member                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| Parse a pattern                      | `parseIRegex(pattern)`, throwing an `IRegexParserError`                 |
+| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                                 |
+| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`               |
+| Test a whole string                  | `IRegex.matches(input)`                                                 |
+| Get the source back                  | `IRegex.pattern`                                                        |
+| Whether an error is any refusal      | `isIRegexParserError(error)`, and the type `IRegexParserError`          |
+| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`                  |
+| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `bound`, `description`, `message`   |
+| Which limit a pattern passed, where  | `IRegexLimitError.limit`, `bound`, `position`, `description`, `message` |
+| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`                |
 
-That is the whole of it, with the type `IRegexParserOptions`: two functions, two error classes and
-four types. The syntax tree and the compiled automaton are not exported.
+That is the whole of it, with the type `IRegexParserOptions`: three functions, three error classes
+and five types. The syntax tree and the compiled automaton are not exported.
 
 ## The length of a pattern
 
@@ -78,8 +112,8 @@ four types. The syntax tree and the compiled automaton are not exported.
 | -------------- | -------------------------: | ----------: |
 | A pattern      |                      1,024 |       8,192 |
 
-The limit is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
-protects a program that takes patterns from elsewhere and sets no limit of its own. A length is the
+The bound is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
+protects a program that takes patterns from elsewhere and sets no bound of its own. A length is the
 pattern's in code points, whatever the language of the port, so that every port refuses the same
 patterns: every character is one, a supplementary character as much as a character of ASCII, and a
 lone surrogate is one. A caller who needs longer patterns makes a parser that admits them, once, and
@@ -113,11 +147,12 @@ const skus = parser.parse(longPattern); // up to 4,096 code points
   }
   ```
 
-- **The length is judged first**, and then the grammar and the two fixed limits: on [how far a
-  pattern expands and how deeply it nests](#rules-a-newcomer-meets). No option raises those.
-- **A pattern past 8,192 is not read by this library**, and no value lifts the limit. It takes a
+- **The length is judged first**, and then the grammar and the library's three
+  [limits](#rules-a-newcomer-meets): on how far a pattern expands, how deeply it nests and how large
+  a quantifier's count is. No option raises those.
+- **A pattern past 8,192 is not read by this library**, and no value lifts the bound. It takes a
   parser of one's own.
-- An input to `matches` has no limit.
+- An input to `matches` has no bound.
 
 ## Conformance to RFC 9485
 
@@ -249,8 +284,8 @@ the function throws propagates from `matches`.
 
 - **Parse once, match many.** `parseIRegex` validates the pattern and compiles it to an automaton
   that every `matches` reuses. An `IRegex` holds nothing a match changes.
-- **Errors come only from a parse.** `matches` throws neither `IRegexSyntaxError` nor
-  `IRegexConstraintError`. `position` is the index, counted in code points from 0, of the first code
+- **Errors come only from a parse.** `matches` throws no `IRegexParserError`. `position`, of a
+  syntax error or a limit error, is the index, counted in code points from 0, of the first code
   point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
   first character of a class range, the quantifier of a piece. A construct cut short by the end of
   the pattern is reported at its start. `description` is the kind of fault alone; `message` adds the
@@ -258,13 +293,13 @@ the function throws propagates from `matches`.
 - **`position` counts code points, not UTF-16 units.** A pattern holding a supplementary character
   before the refusal has a `position` smaller than the index a `string` method would use.
 - **A refusal holds nothing of the pattern**, so it can be logged whatever the pattern holds. No
-  message, field or cause of either error holds a character of the pattern or a value made from
-  it, such as a quantifier's bounds or a category's name, so a pattern cannot break, forge or
-  reorder a line of a log through it. A syntax error's `description` names the kind of fault, one
-  of a fixed set that every port gives, and its `message` is the description and the position. A
-  constraint error's `message` is its description, which states the limit passed. A caller that
-  shows the pattern beside a refusal keeps the pattern it passed and quotes it itself, with
-  `quote` of `@ltr8/unicode-units`:
+  message, field or cause of any of the three errors holds a character of the pattern or a value
+  made from it, such as a quantifier's bounds or a category's name, so a pattern cannot break,
+  forge or reorder a line of a log through it. A syntax error's `description` names the kind of
+  fault, one of a fixed set that every port gives, and its `message` is the description and the
+  position, as a limit error's is. A constraint error's `message` is its description, which states
+  the bound. A caller that shows the pattern beside a refusal keeps the pattern it passed and quotes
+  it itself, with `quote` of `@ltr8/unicode-units`:
 
   ```ts
   import { quote } from '@ltr8/unicode-units';
@@ -280,16 +315,22 @@ the function throws propagates from `matches`.
   }
   ```
 
-- **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by
-  repeating its atom, and the automaton may hold at most 200,000 instructions, the final accepting
-  one included; RFC 9485 allows an implementation to limit bounded quantifiers. A character, `.`, a
-  class or a category escape is one instruction, so `a{199999}` is the longest run of one
-  character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are refused ("pattern expands to
-  too many states to compile") at the quantifier whose repetition crosses the limit. The limit is
-  fixed. A quantity above 2,147,483,647 is refused too.
-- **A pattern that nests too deeply is refused at parse.** Groups nest at most 1,000 deep; a deeper
-  pattern is refused ("groups are nested too deeply") at the `(` that passes the limit. The limit
-  is fixed. Neither `parseIRegex` nor `matches` takes more of the call stack for a longer or more
+- **A pattern past a limit is refused at parse, as an `IRegexLimitError`.** The library has three
+  limits, which no option moves: a pattern past one may be an I-Regexp that another reader reads.
+  `limit` names which, `bound` is its figure, and `position` is where the pattern passes it.
+- **A pattern that expands too far is refused** for the limit `'EXPANSION'`. A bounded quantifier
+  is compiled by repeating its atom, and the automaton may hold at most 200,000 instructions, the
+  final accepting one included; RFC 9485 allows an implementation to limit bounded quantifiers. A
+  character, `.`, a class or a category escape is one instruction, so `a{199999}` is the longest
+  run of one character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are refused
+  ("pattern expands to too many states to compile") at the quantifier whose repetition crosses the
+  limit.
+- **A quantity above 2,147,483,647 is refused** for the limit `'QUANTITY'` ("quantifier is too
+  large"), at its quantifier. A quantifier whose bounds are out of order, `a{2,1}`, is a syntax
+  error and no limit.
+- **A pattern that nests too deeply is refused** for the limit `'NESTING'`. Groups nest at most
+  1,000 deep; a deeper pattern is refused ("groups are nested too deeply") at the `(` that passes
+  the limit. Neither `parseIRegex` nor `matches` takes more of the call stack for a longer or more
   deeply nested pattern.
 - **Matching is linear in the input, at a cost per character the expansion limit bounds.** There is
   no backtracking, so no pattern makes matching worse than linear, but each character of the input

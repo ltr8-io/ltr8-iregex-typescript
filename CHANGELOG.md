@@ -7,6 +7,15 @@ port; its patch is this port's own.
 
 What breaks:
 
+- **Three refusals are limits, not syntax errors**: a pattern that expands past 200,000
+  instructions, nests groups more than 1,000 deep, or has a quantifier's count past 2^31 - 1 is
+  refused with the new `IRegexLimitError`, a `RangeError` that is no `IRegexSyntaxError`, so a
+  check of `instanceof IRegexSyntaxError` no longer finds it. No option moves a limit, and the
+  pattern may be an I-Regexp that another reader reads. Its `description` and `position` are those
+  1.0.0 gives the syntax error, `pattern expands to too many states to compile`,
+  `groups are nested too deeply` and `quantifier is too large`, and its `message` is the
+  description and the position, as a syntax error's is. Bounds out of order, `a{2,1}`, are syntax
+  still ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
 - **A refusal holds nothing of the pattern**, so that it can be logged whatever the pattern
   holds: no character of it, and no value made from it, such as a quantifier's bounds or a
   category's name, in a message, a field or a cause. The project's suite states this for every port
@@ -42,6 +51,14 @@ What breaks:
 
 What else changes:
 
+- Added: `IRegexLimitError`, with `limit`, `'EXPANSION'`, `'NESTING'` or `'QUANTITY'`; `bound`,
+  the limit's figure, 200000, 1000 or 2147483647; `position` and `description`
+  ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
+- Added: the type `IRegexParserError`, the union of `IRegexSyntaxError`, `IRegexConstraintError`
+  and `IRegexLimitError`, and its guard `isIRegexParserError(error)`, which stands for catching
+  every refusal of a parse at once. A new kind of refusal is a change a caller sees: a minor
+  version may add one, so a caller that tells the kinds apart keeps a default case
+  ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
 - Added: `IRegexConstraintError.bound`, the length in code points the pattern was held to: the
   parser's `minLength` or `maxLength`. It is absent for a constraint that holds a pattern to no
   length, of which there is none yet ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).

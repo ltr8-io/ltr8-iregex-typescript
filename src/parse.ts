@@ -1,4 +1,5 @@
-import { IRegexSyntaxError } from './errors.js';
+import { IRegexLimitError, IRegexSyntaxError } from './errors.js';
+import { MAX_NESTING, MAX_QUANTITY } from './limits.js';
 import { type RegexCategory, isRegexCategory } from './regexCategory.js';
 
 /**
@@ -95,9 +96,6 @@ export interface ClassRange {
 /** A member of a {@link CharClass}: a single {@link Literal}, a {@link ClassRange}, or a {@link CategoryEscape}. */
 export type ClassMember = Literal | ClassRange | CategoryEscape;
 
-/** The deepest nesting of groups admitted. */
-export const MAX_NESTING = 1000;
-
 /**
  * Splits `text` into an array of code points, iterating by code point rather than UTF-16 unit —
  * the string iterator protocol already does this, so a surrogate pair reads as one entry and a
@@ -161,8 +159,10 @@ interface Quant {
  * in Section 4.c of the IETF Trust's Legal Provisions Relating to IETF Documents
  * (https://trustee.ietf.org/license-info).
  *
- * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp, or nests groups deeper than
- *   {@link MAX_NESTING}; `position` is a code-point index into `pattern`.
+ * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp; `position` is a code-point index
+ *   into `pattern`.
+ * @throws IRegexLimitError if `pattern` nests groups deeper than {@link MAX_NESTING}, or a
+ *   quantifier's count is past {@link MAX_QUANTITY}, at the same kind of index.
  */
 export function parseTree(pattern: string): RegexNode {
   const cp = toCodePoints(pattern);
@@ -247,7 +247,7 @@ export function parseTree(pattern: string): RegexNode {
         level.pieces.push(piece(group));
       } else if (c === 0x28 /* ( */) {
         if (open.length === MAX_NESTING) {
-          throw error('groups are nested too deeply');
+          throw new IRegexLimitError('NESTING', pos);
         }
         open.push(level);
         level = openLevel(pos);
@@ -481,11 +481,8 @@ export function parseTree(pattern: string): RegexNode {
     let value = 0;
     while (isDigit(current())) {
       value = value * 10 + (current() - 0x30);
-      // The project's ceiling on a quantity, 2^31 - 1, refused past in every port. Sizes computed
-      // from a quantity stay exact in a double below it: the largest, 2^31 times the expansion
-      // limit, is under 2^53.
-      if (value > 0x7fffffff) {
-        throw error('quantifier is too large', start);
+      if (value > MAX_QUANTITY) {
+        throw new IRegexLimitError('QUANTITY', start);
       }
       advance();
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusal } from './helpers.js';
+import { limitRefusal, refusal } from './helpers.js';
 
 /**
  * Every refusal the parser makes, each reported at the code-point index of the first code point
@@ -48,7 +48,6 @@ describe('where an I-Regexp pattern is refused', () => {
     ['a{,3}', 'expected a decimal quantity', 1],
     ['a{2,x}', 'expected a decimal quantity', 1],
     ['a{2,', 'expected a decimal quantity', 1],
-    ['a{2147483648}', 'quantifier is too large', 1],
     ['a{2', 'expected a closing brace', 1],
     ['a{2,3', 'expected a closing brace', 1],
     ['(a', 'expected a closing parenthesis', 0],
@@ -56,7 +55,6 @@ describe('where an I-Regexp pattern is refused', () => {
     ['((a)', 'expected a closing parenthesis', 0],
     // Counted in code points, so a supplementary character is one.
     ['\u{1F600}\\d', 'invalid I-Regexp escape', 1],
-    ['a{200000}', 'pattern expands to too many states to compile', 1],
   ];
 
   it.each(refusals)(
@@ -68,4 +66,21 @@ describe('where an I-Regexp pattern is refused', () => {
       expect(e.message).toBe(`${description} (at position ${String(position)})`);
     },
   );
+
+  /** A limit is placed as a syntax error is, at the first code point of the construct. */
+  const limits: readonly (readonly [pattern: string, limit: string, position: number])[] = [
+    ['a{2147483648}', 'QUANTITY', 1],
+    ['a{1,2147483648}', 'QUANTITY', 1],
+    ['\u{1F600}a{0,2147483648', 'QUANTITY', 2],
+    ['a{200000}', 'EXPANSION', 1],
+    ['\u{1F600}a{200000}', 'EXPANSION', 2],
+    [`\u{1F600}${'('.repeat(1001)}`, 'NESTING', 1001],
+  ];
+
+  it.each(limits)('refuses %j for the limit %s at its construct', (pattern, limit, position) => {
+    const e = limitRefusal(pattern);
+    expect(e.limit).toBe(limit);
+    expect(e.position).toBe(position);
+    expect(e.message).toBe(`${e.description} (at position ${String(position)})`);
+  });
 });

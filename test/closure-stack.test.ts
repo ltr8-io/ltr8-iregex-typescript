@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hostGeneralCategory } from '../src/hostCategories.js';
 import { parseIRegex } from '../src/index.js';
-import { MAX_INSTRUCTIONS, compileNfa, sizeOf } from '../src/nfa.js';
+import { MAX_INSTRUCTIONS } from '../src/limits.js';
+import { compileNfa, sizeOf } from '../src/nfa.js';
 import { type RegexNode, parseTree } from '../src/parse.js';
 import { matchThreads } from '../src/pike.js';
 import { type Random, random } from './helpers.js';

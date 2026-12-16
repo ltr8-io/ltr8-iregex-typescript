@@ -1,5 +1,6 @@
 import { type CodePointTest, codePointSetOf } from './codePointSet.js';
-import { IRegexSyntaxError } from './errors.js';
+import { IRegexLimitError } from './errors.js';
+import { MAX_INSTRUCTIONS } from './limits.js';
 import type { RegexNode, Repeat } from './parse.js';
 import type { GeneralCategorySource } from './regexCategory.js';
 
@@ -12,7 +13,7 @@ import type { GeneralCategorySource } from './regexCategory.js';
  *
  * A bounded quantifier is compiled by copying its atom, so a program's size is judged from the
  * tree before it is built ({@link sizeOf}), and a pattern over {@link MAX_INSTRUCTIONS} is refused
- * as a syntax error at the construct that crosses the limit. The size judged and the builder must
+ * as passing that limit, at the construct that crosses it. The size judged and the builder must
  * count alike, which {@link compileNfa} checks.
  *
  * Nothing here recurses over the pattern: sizing, finding the crossing and building each walk the
@@ -38,25 +39,19 @@ export const JUMP = 2;
 /** Accepts; the last instruction of every program, and the only one of its kind. */
 export const MATCH = 3;
 
-/** Counts every instruction, the final {@link MATCH} included. */
-export const MAX_INSTRUCTIONS = 200_000;
-
 const ANY_CHAR: CodePointTest = (codePoint) => codePoint !== 0x0a && codePoint !== 0x0d;
 
 /**
  * Compiles `tree` to a program ending in a {@link MATCH}, its `\p{..}` judged by
  * `generalCategory`.
  *
- * @throws IRegexSyntaxError if the program would exceed {@link MAX_INSTRUCTIONS}, at the
- *   position of the construct that crosses the limit.
+ * @throws IRegexLimitError if the program would exceed {@link MAX_INSTRUCTIONS}, its final
+ *   {@link MATCH} included, at the position of the construct that crosses the limit.
  */
 export function compileNfa(tree: RegexNode, generalCategory: GeneralCategorySource): NfaProgram {
   const size = sizeOf(tree) + 1;
   if (size > MAX_INSTRUCTIONS) {
-    throw new IRegexSyntaxError(
-      'pattern expands to too many states to compile',
-      crossing(tree, MAX_INSTRUCTIONS - 1),
-    );
+    throw new IRegexLimitError('EXPANSION', crossing(tree, MAX_INSTRUCTIONS - 1));
   }
   const builder = createBuilder(size, generalCategory);
   builder.build(tree);

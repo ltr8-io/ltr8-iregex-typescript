@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseIRegex } from '../src/index.js';
-import { MAX_INSTRUCTIONS, sizeOf } from '../src/nfa.js';
+import { MAX_INSTRUCTIONS } from '../src/limits.js';
+import { sizeOf } from '../src/nfa.js';
 import { parseTree } from '../src/parse.js';
-import { matcherOfAny, type Random, random, refusal } from './helpers.js';
+import { limitRefusal, matcherOfAny, type Random, random } from './helpers.js';
 
 const TOO_LARGE = 'pattern expands to too many states to compile';
 
@@ -85,7 +86,7 @@ describe('the I-Regexp expansion limit', () => {
     'refuses one past the limit at the construct that crosses: %s',
     (pattern, position) => {
       expect(sized(pattern)).toBe(MAX_INSTRUCTIONS + 1);
-      const e = refusal(pattern);
+      const e = limitRefusal(pattern);
       expect(e.description).toBe(TOO_LARGE);
       expect(e.position).toBe(position);
     },
@@ -104,7 +105,7 @@ describe('the I-Regexp expansion limit', () => {
     // Capped while sized, so three levels of the largest quantity cannot overflow.
     ['((a{2147483647}){2147483647}){2147483647}', 3],
   ] as const)('refuses at the construct that crosses: %s', (pattern, position) => {
-    const e = refusal(pattern);
+    const e = limitRefusal(pattern);
     expect(e.description).toBe(TOO_LARGE);
     expect(e.position).toBe(position);
   });
@@ -169,7 +170,7 @@ describe('the I-Regexp expansion limit', () => {
         parseIRegex(pattern).matches('ab');
         accepted++;
       } else {
-        expect(refusal(pattern).description, pattern).toBe(TOO_LARGE);
+        expect(limitRefusal(pattern).description, pattern).toBe(TOO_LARGE);
         refused++;
       }
     }

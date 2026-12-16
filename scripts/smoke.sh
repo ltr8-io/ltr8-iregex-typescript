@@ -27,7 +27,7 @@ test "$(ls node_modules | grep -v '^\.' | tr '\n' ' ')" = "@ltr8 " &&
 }
 
 cat > check.mjs <<'EOF'
-import { IRegexSyntaxError, parseIRegex } from '@ltr8/iregex';
+import { IRegexLimitError, IRegexSyntaxError, isIRegexParserError, parseIRegex } from '@ltr8/iregex';
 import { createRequire } from 'node:module';
 
 const sku = parseIRegex('[A-Z]{3}-[0-9]{4}');
@@ -41,10 +41,19 @@ try {
 if (!(refused instanceof IRegexSyntaxError) || refused.position !== 0) {
   throw new Error('ESM: wrong refusal');
 }
+let limited;
+try {
+  parseIRegex('a{200000}');
+} catch (error) {
+  limited = error;
+}
+if (!(limited instanceof IRegexLimitError) || limited.bound !== 200000 || !isIRegexParserError(limited)) {
+  throw new Error('ESM: wrong limit');
+}
 
 const cjs = createRequire(import.meta.url)('@ltr8/iregex');
 if (!cjs.parseIRegex('\\p{Lu}+').matches('ABC')) throw new Error('CommonJS: wrong match');
-if (Object.keys(cjs).sort().join() !== 'IRegexConstraintError,IRegexSyntaxError,iregexParser,parseIRegex') {
+if (Object.keys(cjs).sort().join() !== 'IRegexConstraintError,IRegexLimitError,IRegexSyntaxError,iregexParser,isIRegexParserError,parseIRegex') {
   throw new Error(`CommonJS: exports ${Object.keys(cjs).join()}`);
 }
 EOF
