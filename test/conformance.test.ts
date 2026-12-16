@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   IRegexConstraintError,
+  IRegexLimitError,
   IRegexSyntaxError,
   iregexParser,
   parseIRegex,
@@ -43,7 +44,7 @@ function unfetched(): string | undefined {
   return undefined;
 }
 
-/** Refused as no I-Regexp. */
+/** Refused as no I-Regexp, or for a limit where the README's list names its description. */
 interface Refused {
   readonly kind: 'refused';
   readonly description: string;
@@ -402,6 +403,86 @@ function names(): string[] {
     .sort();
 }
 
+/** A fault of the suite, in the file named, as the shared suite reader of the ports gives one. */
+interface Fault {
+  readonly file: string;
+  readonly fault: string;
+}
+
+/*
+ * `ListedLimit`, `NO_LIMIT` and `suiteLimits` are those of the suite reader the ltr8 TypeScript
+ * ports share, `test/hub/suite.ts`, unchanged but for `Fault`, declared above, and the imports this
+ * file has. Each of this suite's limits is named by its description, which `refusal` holds.
+ */
+
+/** A refusal the hub's README lists as a limit, and the formats whose refusal it is a limit of. */
+export interface ListedLimit {
+  /** The reason or the constraint, as a case states it. */
+  readonly refusal: string;
+  readonly reads: readonly string[];
+}
+
+/** What the README says in place of the table of limits where the library has none. */
+const NO_LIMIT = 'No refusal of this library is a limit.';
+
+/**
+ * The limits the README in `directory` lists under `## The limits`, outside the contract, which
+ * its `## A limit` lays out: a row of the table headed `Refusal`, `Reads`, `What it holds` and
+ * `Bound` for each, or none where the section says {@link NO_LIMIT}. The other table of the
+ * section, of each `max_length`'s ceiling, lists no limit. A README with no such section, or
+ * whose section holds neither, is the suite's fault.
+ */
+export function suiteLimits(directory: string): readonly ListedLimit[] | Fault {
+  const text = readFileSync(join(directory, 'README.md'), 'utf8');
+  const begin = text.indexOf('\n## The limits\n');
+  if (begin < 0) return { file: 'README.md', fault: 'has no section The limits' };
+  const after = text.slice(begin + 1);
+  const end = after.search(/\n(## |<!-- common)/u);
+  const lines = (end < 0 ? after : after.slice(0, end)).split('\n');
+  const header = lines.findIndex((line) => /^\| *Refusal *\| *Reads *\|/u.test(line));
+  if (header < 0) {
+    return lines.includes(NO_LIMIT)
+      ? []
+      : { file: 'README.md', fault: `lists no limit and does not say: ${NO_LIMIT}` };
+  }
+  const limits: ListedLimit[] = [];
+  for (const line of lines.slice(header + 2)) {
+    if (!line.startsWith('|')) break;
+    const [refusal, reads] = line
+      .split('|')
+      .slice(1, 3)
+      .map((cell) => cell.trim());
+    limits.push({
+      refusal: (refusal ?? '').replace(/`/gu, ''),
+      reads: (reads ?? '').split(',').map((format) => format.trim().replace(/`/gu, '')),
+    });
+  }
+  return limits;
+}
+
+/** The README's limits, or the fault that keeps them from being read. */
+const LISTED = suiteLimits(CASES);
+
+/** The descriptions the README lists as limits; none where it cannot be read. */
+const LIMITED: ReadonlySet<string> = new Set(
+  'fault' in LISTED ? [] : LISTED.map(({ refusal }) => refusal),
+);
+
+/** This port's limits, each by the description the suite names it by. */
+const PORT_LIMITS: ReadonlyMap<string, IRegexLimitError> = new Map(
+  (['EXPANSION', 'NESTING', 'QUANTITY'] as const).map((limit) => {
+    const error = new IRegexLimitError(limit, 0);
+    return [error.description, error];
+  }),
+);
+
+/** Each limit's figure, as the hub's `docs/surface.md` and the README's The limits state it. */
+const BOUNDS: Readonly<Record<IRegexLimitError['limit'], number>> = {
+  EXPANSION: 200_000,
+  NESTING: 1000,
+  QUANTITY: 2 ** 31 - 1,
+};
+
 let loaded: Suite | undefined;
 
 /** The whole suite, read once: an id must be unique across every file. */
@@ -496,7 +577,23 @@ function judge(c: Case): string[] {
     if (error instanceof IRegexConstraintError && verdict.kind === 'declined') {
       return differences(error, verdict, ['constraint', 'description', 'message']);
     }
+    const limited = verdict.kind === 'refused' && LIMITED.has(verdict.description);
+    if (error instanceof IRegexLimitError && verdict.kind === 'refused') {
+      if (!limited) return [`refused for the limit ${error.limit}, which the README does not list`];
+      const limit = PORT_LIMITS.get(verdict.description)?.limit;
+      const expected = {
+        ...verdict,
+        limit,
+        bound: limit === undefined ? undefined : BOUNDS[limit],
+      };
+      return differences(error, expected, ['limit', 'bound', 'description', 'position', 'message']);
+    }
     if (error instanceof IRegexSyntaxError && verdict.kind === 'refused') {
+      if (limited) {
+        return [
+          `refused as no I-Regexp, and the README lists ${show(verdict.description)} as a limit`,
+        ];
+      }
       return differences(error, verdict, ['description', 'position', 'message']);
     }
     return [`parsing raised ${raised(error)}, expected ${verdict.kind}`];
@@ -582,6 +679,25 @@ describe('the conformance suite', () => {
     }
   });
 
+  it("maps the README's list of limits onto the port's limit kind", () => {
+    if ('fault' in LISTED) throw new Error(`${LISTED.file}: ${LISTED.fault}`);
+    expect(LISTED.map(({ refusal }) => refusal).sort()).toEqual([...PORT_LIMITS.keys()].sort());
+    for (const { refusal, reads } of LISTED) {
+      expect(reads, refusal).toEqual(['pattern']);
+      const limit = PORT_LIMITS.get(refusal);
+      expect(limit?.bound, refusal).toBe(limit && BOUNDS[limit.limit]);
+    }
+    // Every limit the README lists refuses some case, so that the mapping is asked of each.
+    const described = new Set(
+      suite().files.flatMap((file) =>
+        file.cases.flatMap(({ verdict }) =>
+          verdict.kind === 'refused' ? [verdict.description] : [],
+        ),
+      ),
+    );
+    for (const refusal of LIMITED) expect(described.has(refusal), refusal).toBe(true);
+  });
+
   it('holds the files whose cases are counted here', () => {
     expect(names()).toEqual([...EXPECTED.keys()]);
   });
@@ -611,13 +727,19 @@ describe('the conformance suite', () => {
   // A reader that finds no difference passes every case, and no count of them shows it.
   it('fails a case whose answer is planted wrong', () => {
     const accepted = first('accepted', (v) => v.matches.length > 0 && v.rejects.length > 0);
-    const refused = first('refused');
+    const refused = first('refused', (v) => !LIMITED.has(v.description));
+    const limited = first('refused', (v) => LIMITED.has(v.description));
     const declined = first('declined');
     const noParser = first('no parser');
-    for (const c of [accepted, refused, declined, noParser]) {
+    for (const c of [accepted, refused, limited, declined, noParser]) {
       expect(judgeAll([c]), c.id).toEqual({ run: 1, passed: 1, failures: [] });
     }
-    const [right, syntax, length] = [accepted.verdict, refused.verdict, declined.verdict];
+    const [right, syntax, limit, length] = [
+      accepted.verdict,
+      refused.verdict,
+      limited.verdict,
+      declined.verdict,
+    ];
     const other = length.constraint === 'MIN_LENGTH' ? 'MAX_LENGTH' : 'MIN_LENGTH';
     const planted: readonly (readonly [string, Case, Verdict])[] = [
       [
@@ -637,6 +759,12 @@ describe('the conformance suite', () => {
       ['a position one off', refused, { ...syntax, position: syntax.position + 1 }],
       ['a message one off', refused, { ...syntax, message: `${syntax.message}.` }],
       ['a refusal said to be for its length', refused, length],
+      ['a limit said to be accepted', limited, right],
+      ["a limit's position one off", limited, { ...limit, position: limit.position + 1 }],
+      ["a limit's message one off", limited, { ...limit, message: `${limit.message}.` }],
+      ['a limit said to be of the syntax', limited, syntax],
+      ['a refusal of the syntax said to be a limit', refused, limit],
+      ['a limit said to be for its length', limited, length],
       ['a refusal for its length said to be accepted', declined, right],
       ['a constraint of the other option', declined, { ...length, constraint: other }],
       [

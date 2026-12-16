@@ -67,6 +67,7 @@ describe('the length of an I-Regexp pattern', () => {
       const error = thrownBy(() => iregexParser({ minLength: 2 }).parse(pattern));
       expect(error).toBeInstanceOf(IRegexConstraintError);
       expect((error as IRegexConstraintError).constraint).toBe('MIN_LENGTH');
+      expect((error as IRegexConstraintError).bound).toBe(2);
     }
   });
 
@@ -91,18 +92,31 @@ describe('the length of an I-Regexp pattern', () => {
     [1024, iregexParser().parse],
     [1024, (pattern: string) => parseIRegex(pattern, () => 'Lu')],
     [8192, LONGEST.parse],
-  ])('is refused past %i, the limit stated', (limit, parse) => {
-    const pattern = `${smile.repeat(limit)}a`;
+  ])('is refused past %i, the bound stated and carried', (bound, parse) => {
+    const pattern = `${smile.repeat(bound)}a`;
     const error = thrownBy(() => parse(pattern)) as IRegexConstraintError;
     expect(error).toBeInstanceOf(IRegexConstraintError);
     expect(error.constraint).toBe('MAX_LENGTH');
+    expect(error.bound).toBe(bound);
     expect(error.description).toBe(
-      `pattern is longer than the maximum length of ${String(limit)} in code points`,
+      `pattern is longer than the maximum length of ${String(bound)} in code points`,
     );
     expect(error.message).toBe(error.description);
   });
 
   /** So that a caller tells a pattern the library declines from text that is no I-Regexp. */
+  it('carries the bound of each length constraint, and none where it is given none', () => {
+    const short = thrownBy(() => iregexParser({ minLength: 5, maxLength: 9 }).parse('abc'));
+    expect(short).toHaveProperty('constraint', 'MIN_LENGTH');
+    expect(short).toHaveProperty('bound', 5);
+    const long = thrownBy(() => iregexParser({ minLength: 5, maxLength: 9 }).parse('a'.repeat(10)));
+    expect(long).toHaveProperty('constraint', 'MAX_LENGTH');
+    expect(long).toHaveProperty('bound', 9);
+    const none = new IRegexConstraintError('MAX_LENGTH', 'pattern is too long');
+    expect('bound' in none).toBe(false);
+    expect(Object.keys(none).sort()).toEqual(['constraint', 'description', 'name']);
+  });
+
   it('is refused by an error beside the syntax error, which has no position', () => {
     const error = thrownBy(() => iregexParser({ minLength: 2 }).parse(')'));
     expect(error).toBeInstanceOf(IRegexConstraintError);

@@ -20,10 +20,13 @@
  * repeats its atom when compiled, so `a{0,1000000}` or the nested `(a{1000}){1000}` would compile
  * to an enormous automaton; RFC 9485 allows an implementation to limit such quantifiers, and a
  * pattern whose automaton would pass 200,000 instructions is refused. So is one whose groups nest
- * more than 1,000 deep. Neither parsing nor matching takes more of the call stack for a longer or
- * more deeply nested pattern. Matching costs each character of the input at most one step through
- * each instruction of the automaton, so a caller that takes both patterns and inputs from untrusted
- * sources bounds the length of the input as well.
+ * more than 1,000 deep, and one with a quantifier's count past 2^31 - 1. These three are the
+ * library's limits, which no option moves, each refused as an {@link IRegexLimitError}; a caller
+ * catches any refusal, of the three kinds, with {@link isIRegexParserError}. Neither parsing nor
+ * matching takes more of the call stack for a longer or more deeply nested pattern. Matching costs
+ * each character of the input at most one step through each instruction of the automaton, so a
+ * caller that takes both patterns and inputs from untrusted sources bounds the length of the input
+ * as well.
  *
  * **`\p{...}`/`\P{...}` is judged by a source of general categories**, a function from a code
  * point to its two-letter General_Category. The engine carries no table of its own: where a
@@ -32,7 +35,13 @@
  * category test can disagree with another conforming implementation judging by a different
  * Unicode release, for a code point reassigned between the two versions.
  */
-export { IRegexConstraintError, IRegexSyntaxError } from './errors.js';
+export {
+  IRegexConstraintError,
+  IRegexLimitError,
+  IRegexSyntaxError,
+  isIRegexParserError,
+} from './errors.js';
+export type { IRegexParserError } from './errors.js';
 export type { GeneralCategorySource } from './regexCategory.js';
 
 import { isLongerThanCodePoints, isShorterThanCodePoints } from '@ltr8/unicode-units';
@@ -70,15 +79,17 @@ export interface IRegex {
 /**
  * Parses `pattern` as I-Regexp (RFC 9485 §3) and compiles it, returning an {@link IRegex} ready to
  * match. Every refusal a pattern can meet is met here: an `IRegex` that was returned matches
- * without throwing a {@link IRegexSyntaxError}.
+ * without throwing an {@link IRegexParserError}.
  *
  * `generalCategory` judges `\p{..}` and `\P{..}`; the host's own Unicode data does where it is
  * absent. It lets a caller judge by the Unicode version it means.
  *
  * @throws IRegexConstraintError if `pattern` is longer than 1,024 code points; a parser of
  *   {@link iregexParser} may admit more.
- * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp, or passes the expansion or the
- *   nesting limit; `position` is a code-point index into `pattern`.
+ * @throws IRegexSyntaxError if `pattern` is not valid I-Regexp; `position` is a code-point index
+ *   into `pattern`.
+ * @throws IRegexLimitError if `pattern` passes the expansion, the nesting or the quantity limit;
+ *   `position` is a code-point index into `pattern`.
  */
 export function parseIRegex(
   pattern: string,
@@ -111,6 +122,7 @@ export interface IRegexParser {
    *
    * @throws IRegexConstraintError if `pattern` is shorter or longer than the parser admits.
    * @throws IRegexSyntaxError as {@link parseIRegex} does.
+   * @throws IRegexLimitError as {@link parseIRegex} does.
    */
   readonly parse: (pattern: string) => IRegex;
 }
@@ -146,11 +158,11 @@ export function iregexParser({
     parse: (pattern) => {
       if (isShorterThanCodePoints(pattern, minLength)) {
         const description = `pattern is shorter than the minimum length of ${String(minLength)} in code points`;
-        throw new IRegexConstraintError('MIN_LENGTH', description);
+        throw new IRegexConstraintError('MIN_LENGTH', description, minLength);
       }
       if (isLongerThanCodePoints(pattern, maxLength)) {
         const description = `pattern is longer than the maximum length of ${String(maxLength)} in code points`;
-        throw new IRegexConstraintError('MAX_LENGTH', description);
+        throw new IRegexConstraintError('MAX_LENGTH', description, maxLength);
       }
       const matches = matcherOf(compileNfa(parseTree(pattern), generalCategory));
       return { pattern, matches };
@@ -158,7 +170,7 @@ export function iregexParser({
   };
 }
 
-/** Checked at run time, whatever the declaration says: a limit that is NaN admits every pattern. */
+/** Checked at run time, whatever the declaration says: a bound that is NaN admits every pattern. */
 function requireInteger(option: string, length: unknown): void {
   if (typeof length !== 'number') {
     throw new TypeError(`${option} is not a number`);

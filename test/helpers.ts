@@ -1,4 +1,4 @@
-import { IRegexSyntaxError } from '../src/errors.js';
+import { IRegexLimitError, IRegexSyntaxError } from '../src/errors.js';
 import { hostGeneralCategory } from '../src/hostCategories.js';
 import { iregexParser, parseIRegex } from '../src/index.js';
 import { compileNfa } from '../src/nfa.js';
@@ -28,6 +28,20 @@ export function refusal(
     throw error;
   }
   throw new Error(`expected '${pattern.slice(0, 80)}' to be refused`);
+}
+
+/** The limit error `read` makes of `pattern`; fails where it makes none. */
+export function limitRefusal(
+  pattern: string,
+  read: (pattern: string) => unknown = parseIRegex,
+): IRegexLimitError {
+  try {
+    read(pattern);
+  } catch (error) {
+    if (error instanceof IRegexLimitError) return error;
+    throw error;
+  }
+  throw new Error(`expected '${pattern.slice(0, 80)}' to be refused for a limit`);
 }
 
 /**

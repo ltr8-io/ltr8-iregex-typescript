@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IRegexConstraintError, iregexParser, parseIRegex } from '../src/index.js';
-import { matcherOfAny, refusal } from './helpers.js';
+import { limitRefusal, matcherOfAny, refusal } from './helpers.js';
 
 function constraintRefusal(pattern: string, parse: (pattern: string) => unknown = parseIRegex) {
   try {
@@ -34,10 +34,6 @@ describe('what an I-Regexp refusal says', () => {
     ['"\\d', 'invalid I-Regexp escape (at position 1)'],
     ['\\u0041', 'invalid I-Regexp escape (at position 0)'],
     ['a{4,3}', 'quantifier bounds are out of order (at position 1)'],
-    [
-      `${'x'.repeat(70)}a{200000}`,
-      'pattern expands to too many states to compile (at position 71)',
-    ],
   ];
 
   it.each(messages)('states the reason and the position alone: %j', (pattern, message) => {
@@ -45,6 +41,21 @@ describe('what an I-Regexp refusal says', () => {
     expect(e.message).toBe(message);
     expect(e.message).toBe(`${e.description} (at position ${String(e.position)})`);
     expect(Object.keys(e).sort()).toEqual(['description', 'name', 'position']);
+  });
+
+  /** A limit's message is in the shape of a syntax error's, and holds no more of the pattern. */
+  it.each([
+    [
+      `${'x'.repeat(70)}a{200000}`,
+      'pattern expands to too many states to compile (at position 71)',
+    ],
+    [`\u2028${'('.repeat(1001)}`, 'groups are nested too deeply (at position 1001)'],
+    ['\u202Ea{2147483648}', 'quantifier is too large (at position 2)'],
+  ])('states the limit and the position alone: %j', (pattern, message) => {
+    const e = limitRefusal(pattern);
+    expect(e.message).toBe(message);
+    expect(e.message).toBe(`${e.description} (at position ${String(e.position)})`);
+    expect(Object.keys(e).sort()).toEqual(['bound', 'description', 'limit', 'name', 'position']);
   });
 
   /**
@@ -76,6 +87,6 @@ describe('what an I-Regexp refusal says', () => {
     expect(longest.message).toBe(longest.description);
     const short = constraintRefusal('\\u0041', iregexParser({ minLength: 10 }).parse);
     expect(short.message).toBe('pattern is shorter than the minimum length of 10 in code points');
-    expect(Object.keys(short).sort()).toEqual(['constraint', 'description', 'name']);
+    expect(Object.keys(short).sort()).toEqual(['bound', 'constraint', 'description', 'name']);
   });
 });

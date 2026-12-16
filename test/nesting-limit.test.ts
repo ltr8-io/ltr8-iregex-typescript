@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_NESTING } from '../src/parse.js';
-import { LONGEST, matcherOfAny, onASmallStack, refusal } from './helpers.js';
+import { MAX_NESTING } from '../src/limits.js';
+import { LONGEST, limitRefusal, matcherOfAny, onASmallStack } from './helpers.js';
 
 const d = MAX_NESTING;
 const n = 100_000;
@@ -37,7 +37,9 @@ describe('the I-Regexp nesting limit', () => {
     'one level past the limit is refused at the group that crosses, after %j',
     (prefix) => {
       const depth = MAX_NESTING + 1;
-      const e = refusal(`${prefix}${'('.repeat(depth)}a${')'.repeat(depth)}`, LONGEST.parse);
+      const e = limitRefusal(`${prefix}${'('.repeat(depth)}a${')'.repeat(depth)}`, LONGEST.parse);
+      expect(e.limit).toBe('NESTING');
+      expect(e.bound).toBe(MAX_NESTING);
       expect(e.description).toBe('groups are nested too deeply');
       expect(e.position).toBe(prefix.length + MAX_NESTING);
     },
@@ -51,7 +53,7 @@ describe('the I-Regexp nesting limit', () => {
   it.each([MAX_NESTING + 1, 100_000])('a nest of %i is refused on a small stack', (depth) => {
     onASmallStack(() => {
       const nest = `${'('.repeat(depth)}a${')'.repeat(depth)}`;
-      expect(refusal(nest, matcherOfAny).position).toBe(MAX_NESTING);
+      expect(limitRefusal(nest, matcherOfAny).position).toBe(MAX_NESTING);
     });
   });
 

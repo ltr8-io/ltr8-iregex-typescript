@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   IRegexConstraintError,
+  IRegexLimitError,
   IRegexSyntaxError,
   iregexParser,
   parseIRegex,
@@ -8,8 +9,8 @@ import {
 
 /**
  * A refusal holds nothing of the pattern: no character of it, no quotation, no value made from
- * it, no field of it and no cause. What it says is its reason, its position and the limit it
- * passed, and a caller that would show the pattern has it.
+ * it, no field of it and no cause. What it says is its reason, its position and the bound or the
+ * limit it passed, and a caller that would show the pattern has it.
  */
 
 /** Letters and digits in an order no word of a message holds: a piece of it is the pattern's. */
@@ -33,13 +34,18 @@ function thrown(read: () => unknown): Error {
   throw new Error('nothing thrown');
 }
 
-/** Every own property's value, the message and stack among them, and each cause beneath it. */
+/**
+ * Every own property's value, the message and stack among them, and each cause beneath it. Of the
+ * stack, the frames are left out: they name this file's lines, whose numbers are no part of the
+ * error and could hold a piece of a quantifier's bounds.
+ */
 function said(error: Error): string[] {
   const out: string[] = [];
   let at: unknown = error;
   while (at instanceof Error) {
     for (const key of Object.getOwnPropertyNames(at)) {
-      out.push(String((at as unknown as Record<string, unknown>)[key]));
+      const value = String((at as unknown as Record<string, unknown>)[key]);
+      out.push(key === 'stack' ? value.replace(/\n {4}at .*/g, '') : value);
     }
     at = at.cause;
   }
@@ -70,7 +76,6 @@ describe('a refusal of a pattern that is no I-Regexp', () => {
   const refusals: readonly (readonly [description: string, position: number, pattern: string])[] = [
     ['unexpected closing parenthesis', n, `${SECRET})${SECRET}`],
     ['expected a closing parenthesis', 0, `(${SECRET}`],
-    ['groups are nested too deeply', 1000, `${'('.repeat(1001)}${SECRET}`],
     ['unexpected character where an atom was expected', n, `${SECRET}]${SECRET}`],
     ['trailing backslash', n, `${SECRET}\\`],
     ['invalid I-Regexp escape', n, `${SECRET}\\${SECRET}`],
@@ -87,8 +92,6 @@ describe('a refusal of a pattern that is no I-Regexp', () => {
     ['expected a decimal quantity', n, `${SECRET}{${SECRET}}`],
     ['expected a closing brace', n, `${SECRET}{8642${SECRET}`],
     ['quantifier bounds are out of order', n, `${SECRET}{8642,7531}${SECRET}`],
-    ['quantifier is too large', n, `${SECRET}{96385274185}`],
-    ['pattern expands to too many states to compile', n + 2, `(${SECRET}){18642}`],
   ];
 
   for (const [name, parse] of parses) {
@@ -105,6 +108,35 @@ describe('a refusal of a pattern that is no I-Regexp', () => {
         expectNothingOfTheInput(error);
       },
     );
+  }
+});
+
+describe('a refusal of a pattern past a limit', () => {
+  const n = SECRET.length;
+  /** Each limit, the secret at the place refused and about it. */
+  const refusals: readonly (readonly [limit: string, position: number, pattern: string])[] = [
+    ['NESTING', 1000, `${'('.repeat(1001)}${SECRET}`],
+    ['QUANTITY', n, `${SECRET}{96385274185}`],
+    ['EXPANSION', n + 2, `(${SECRET}){18642}`],
+  ];
+
+  for (const [name, parse] of parses) {
+    it.each(refusals)(`by ${name}: %s at %i, and nothing of the pattern`, (limit, at, pattern) => {
+      const error = thrown(() => parse(pattern));
+      expect(error).toBeInstanceOf(IRegexLimitError);
+      expect(Object.keys(error).sort()).toEqual([
+        'bound',
+        'description',
+        'limit',
+        'name',
+        'position',
+      ]);
+      const passed = error as IRegexLimitError;
+      expect(passed.limit).toBe(limit);
+      expect(passed.position).toBe(at);
+      expect(passed.message).toBe(`${passed.description} (at position ${String(at)})`);
+      expectNothingOfTheInput(error);
+    });
   }
 });
 
@@ -137,11 +169,11 @@ describe('a refusal of a pattern for its length', () => {
   ];
 
   it.each(refusals)(
-    'states the limit, and nothing of the pattern: %#',
+    'states the bound, and nothing of the pattern: %#',
     (parse, pattern, message) => {
       const error = thrown(() => parse(pattern));
       expect(error).toBeInstanceOf(IRegexConstraintError);
-      expect(Object.keys(error).sort()).toEqual(['constraint', 'description', 'name']);
+      expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'description', 'name']);
       expect(error.message).toBe(message);
       expectNothingOfTheInput(error);
     },

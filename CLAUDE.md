@@ -175,13 +175,16 @@ ltr8-io/ltr8-iregex-typescript --allow-stage-publish` makes it again.
 
 - No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
   built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
-- Functions over plain data. The only classes are the two errors, since `instanceof` and a stack
-  trace need one.
+- Functions over plain data. The only classes are the three errors, since `instanceof` and a stack
+  trace need one. Their union, `IRegexParserError`, is a type and a guard, `isIRegexParserError`,
+  not a base class: each kind keeps its host's class, `Error` for the syntax error and `RangeError`
+  for the other two.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
 - The public surface (`parseIRegex`, `iregexParser`, `IRegexParser`, `IRegexParserOptions`,
-  `IRegex`, `IRegexSyntaxError`, `IRegexConstraintError`, `GeneralCategorySource`) is the one place
-  a comment says what: what a caller may pass and what comes back.
+  `IRegex`, `IRegexSyntaxError`, `IRegexConstraintError`, `IRegexLimitError`, `IRegexParserError`,
+  `isIRegexParserError`, `GeneralCategorySource`) is the one place a comment says what: what a
+  caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -200,16 +203,26 @@ Each is easy to break silently; the test that holds it is named.
   `host-categories.test.ts`). A source's answer that is not one of the 29 two-letter categories a
   scalar value can have is a `RangeError` from `matches` (`category-source.test.ts`).
 - The syntax tree and the category vocabulary are not exported; the runtime exports are exactly
-  `parseIRegex`, `iregexParser`, `IRegexSyntaxError` and `IRegexConstraintError`, a parsed pattern
-  has exactly `pattern` and `matches`, and a parser exactly `parse` (`surface.test.ts`).
+  `parseIRegex`, `iregexParser`, `isIRegexParserError`, `IRegexSyntaxError`,
+  `IRegexConstraintError` and `IRegexLimitError`, a parsed pattern has exactly `pattern` and
+  `matches`, and a parser exactly `parse` (`surface.test.ts`).
 - Every parse is one of `iregexParser`'s, which judges the pattern's length first, in code points,
   a lone surrogate one, by ltr8-unicode-units' bounds: 1,024 by default and 8,192 at most. Its
   options are checked at run time, a `NaN` admitting every pattern otherwise
   (`pattern-length.test.ts`, and the suite's `lengths` family). A test that needs a pattern longer
   than any parser admits uses `helpers.ts`'s `matcherOfAny`.
-- `IRegexConstraintError` has no position, and neither it nor `IRegexSyntaxError` extends the other
-  (`pattern-length.test.ts`).
-- A parse judges the expansion limit and compiles; `matches` throws neither of the parse's errors.
+- `IRegexConstraintError` has no position, and carries as `bound` the `minLength` or `maxLength`
+  the pattern was held to (`pattern-length.test.ts`). No kind of refusal extends another
+  (`pattern-length.test.ts`, `limit-refusal.test.ts`).
+- The expansion past 200,000 instructions, groups nested more than 1,000 deep and a quantifier's
+  count past 2^31 - 1 are limits, which no option moves, each an `IRegexLimitError` with its
+  `limit`, its `bound` and the `position` the syntax error would give, and no syntax error. Each
+  figure is in `src/limits.ts` alone, which the parser, the compiler and the error read
+  (`limit-refusal.test.ts`). The suite's README lists the limits by their descriptions in its
+  section The limits, and `conformance.test.ts` reads that list, by the `suiteLimits` of the suite
+  reader the ltr8 TypeScript ports share, and holds every case refused with one of them to the
+  limit error.
+- A parse judges the expansion limit and compiles; `matches` throws none of the parse's errors.
   `sizeOf` and the builder count alike, which `compileNfa` checks on every
   pattern (`expansion-limit.test.ts`).
 - The builder walks each node once and makes a later copy of an atom by moving the first copy's
@@ -226,19 +239,22 @@ Each is easy to break silently; the test that holds it is named.
   search and at most one question to the category source, never a pass over the members
   (`code-point-set.test.ts`).
 - A refusal holds nothing of the pattern, as the suite README's rule (The tools) states for every
-  port: no message, field or cause of `IRegexSyntaxError` or `IRegexConstraintError` holds a
-  character of the pattern or a value made from it, a quantifier's bounds or a category's name
-  among them, and neither error keeps a host's error as its cause. A syntax error's `description`
-  is one of the README's fixed set and its message is `<description> (at position N)`; a
-  constraint error's message is its description, which states the limit. The errors' own fields
-  are exactly `name`, `description` and `position`, or `name`, `constraint` and `description`
-  (`no-input.test.ts`, `refusal-message.test.ts`, and every message of the suite). A category
-  source's answer a `RangeError` refuses is shown whole in single quotes, what could break, forge
-  or reorder a log line written `\uXXXX`, being the caller's own source's answer and no part of
-  the pattern; the message names the code point asked about. The hub's differential harness
-  compares both between ports, every port showing the answer so (`category-source.test.ts`).
-- `IRegexSyntaxError.position` is the code-point index of the first code point of the construct
-  refused, a construct cut short by the end included (`refusal-position.test.ts`).
+  port: no message, field or cause of `IRegexSyntaxError`, `IRegexConstraintError` or
+  `IRegexLimitError` holds a character of the pattern or a value made from it, a quantifier's
+  bounds or a category's name among them, and no error keeps a host's error as its cause. A syntax
+  error's or a limit error's `description` is one of the README's fixed set and its message is
+  `<description> (at position N)`; a constraint error's message is its description, which states
+  the bound. The errors' own fields are exactly `name`, `description` and `position`; `name`,
+  `constraint`, `bound` and `description`; or `name`, `limit`, `bound`, `description` and
+  `position` (`no-input.test.ts`, `refusal-message.test.ts`, and every message of the suite). A
+  category source's answer a `RangeError` refuses is shown whole in single quotes, what could
+  break, forge or reorder a log line written `\uXXXX`, being the caller's own source's answer and
+  no part of the pattern; the message names the code point asked about. The hub's differential
+  harness compares both between ports, every port showing the answer so
+  (`category-source.test.ts`).
+- `IRegexSyntaxError.position` and `IRegexLimitError.position` are the code-point index of the
+  first code point of the construct refused, a construct cut short by the end included
+  (`refusal-position.test.ts`).
 - An input holding a lone surrogate matches no pattern, and the category source is never asked
   about one (`lone-surrogate.test.ts`).
 - The thread lists and closure stack are fixed at the program's size, which bounds them only while
