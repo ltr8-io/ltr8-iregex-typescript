@@ -39,10 +39,14 @@ Three rules are the project's:
   the project (`CONTRIBUTING.md`): a change is made in every port at once. A change of prose alone,
   the README, this file or a comment, needs no issue and does not move the project version; it
   goes through a pull request like any other.
-- **The version is the project's.** The same `X.Y.Z` means the same behaviour in every port and
-  passing the conformance suite at the hub's tag `vX.Y.Z`, and a release is cut in every port
-  together, on the owner's word for that version. A prerelease is this port's own, spelled
-  `X.Y.Z-rc.N`, and claims no alignment.
+- **The ports agree on `MAJOR.MINOR`, and the patch is this port's own.** Every port at one
+  `MAJOR.MINOR` has the same surface and passes the conformance suite at the hub's tag
+  `vMAJOR.MINOR.0`. A minor or major version changes what a caller sees, and is released in every
+  port together, on the owner's word for that version; a port with nothing to change still
+  releases the number. A patch is this port's alone: a fix to a defect against the suite, to the
+  cost or to the build, or what npm alone needs for the packaging, that breaks no dependent. It
+  changes no surface and no answer the suite asks for, and moves no other port's number. A
+  prerelease is this port's own, spelled `X.Y.Z-rc.N`, and claims no alignment.
 
 The library was developed as `src/regex/` of the TSON TypeScript implementation, written beside the
 project's Java port, and against it at `v1.0.0-4-ga773d6a`: it refused what that library refused,
@@ -134,9 +138,10 @@ one of these is not the word for the next.
 ## Releasing
 
 A release goes to npm, and once published a version is permanent. A release waits for the owner's
-word for that version: its tag, and its publishing, which is the owner's own act. The version
-released is the project's, set at the hub, and every port releases it together, under the rules of
-the hub's `docs/releasing.md`; a prerelease is this port's own. No npm token is stored anywhere.
+word for that version: its tag, and its publishing, which is the owner's own act. A minor or major
+version is the project's, set at the hub, and every port releases it together, under the rules of
+the hub's `docs/releasing.md`; a patch and a prerelease are this port's own, released here alone.
+No npm token is stored anywhere.
 `.github/workflows/release.yml` is the package's trusted publisher on npm, allowed to stage and
 nothing more, and staging publishes nothing.
 

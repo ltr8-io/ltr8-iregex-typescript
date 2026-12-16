@@ -325,7 +325,8 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 This library is the TypeScript port of the ltr8-iregex project, whose hub is
 [ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
-alike, and the same version number means the same behaviour in each. The hub keeps the project's
+alike. The ports agree on `MAJOR.MINOR`, and the patch is each port's own: every port at one
+`MAJOR.MINOR` has the same surface and the same behaviour. The hub keeps the project's
 conformance suite, and this library's tests run every case of it at the hub commit its file
 `SUITE_PIN` names. The project's documentation is published at https://ltr8.io.
 
