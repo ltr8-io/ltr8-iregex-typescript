@@ -104,8 +104,12 @@ function isObject(value: unknown): value is Json {
 
 /** A JSON value, or a text, shown on one line of printable ASCII and cut to a readable length. */
 function show(value: unknown): string {
-  // JSON.stringify answers undefined, whatever its declared type, for a value JSON cannot hold.
-  const shown = (value === undefined ? 'undefined' : JSON.stringify(value)).replace(
+  // JSON.stringify answers undefined, whatever its declared type, for a value JSON cannot hold,
+  // and throws on a bigint, which is shown as its digits and `n`.
+  const json = JSON.stringify(value, (_key, each: unknown) =>
+    typeof each === 'bigint' ? `${each.toString()}n` : each,
+  );
+  const shown = (value === undefined ? 'undefined' : json).replace(
     /[^\x20-\x7e]/g,
     (unit) => `\\u${unit.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
   );
@@ -429,8 +433,8 @@ const NO_LIMIT = 'No refusal of this library is a limit.';
  * The limits the README in `directory` lists under `## The limits`, outside the contract, which
  * its `## A limit` lays out: a row of the table headed `Refusal`, `Reads`, `What it holds` and
  * `Bound` for each, or none where the section says {@link NO_LIMIT}. The other table of the
- * section, of each `max_length`'s ceiling, lists no limit. A README with no such section, or
- * whose section holds neither, is the suite's fault.
+ * section, of each `max_length`'s ceiling, lists no limit. A README with no such section, whose
+ * section holds neither or both, or whose table has no row, is the suite's fault.
  */
 export function suiteLimits(directory: string): readonly ListedLimit[] | Fault {
   const text = readFileSync(join(directory, 'README.md'), 'utf8');
@@ -440,11 +444,11 @@ export function suiteLimits(directory: string): readonly ListedLimit[] | Fault {
   const end = after.search(/\n(## |<!-- common)/u);
   const lines = (end < 0 ? after : after.slice(0, end)).split('\n');
   const header = lines.findIndex((line) => /^\| *Refusal *\| *Reads *\|/u.test(line));
+  const none = lines.includes(NO_LIMIT);
   if (header < 0) {
-    return lines.includes(NO_LIMIT)
-      ? []
-      : { file: 'README.md', fault: `lists no limit and does not say: ${NO_LIMIT}` };
+    return none ? [] : { file: 'README.md', fault: `lists no limit and does not say: ${NO_LIMIT}` };
   }
+  if (none) return { file: 'README.md', fault: `lists limits and says: ${NO_LIMIT}` };
   const limits: ListedLimit[] = [];
   for (const line of lines.slice(header + 2)) {
     if (!line.startsWith('|')) break;
@@ -457,7 +461,9 @@ export function suiteLimits(directory: string): readonly ListedLimit[] | Fault {
       reads: (reads ?? '').split(',').map((format) => format.trim().replace(/`/gu, '')),
     });
   }
-  return limits;
+  return limits.length > 0
+    ? limits
+    : { file: 'README.md', fault: 'has a table of limits with no row' };
 }
 
 /** The README's limits, or the fault that keeps them from being read. */
