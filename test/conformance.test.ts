@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -796,5 +797,44 @@ describe('the conformance suite', () => {
         ` ${String(report.run)} cases run, ${String(report.passed)} passed, 0 skipped,` +
         ` ${String(report.failed)} failed, ${String(loaded.faults.length)} faults`,
     );
+  });
+});
+
+describe("this file's reader of the suite", () => {
+  const directories: string[] = [];
+  afterAll(() => {
+    for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+  });
+
+  /** What `suiteLimits` makes of a README whose section of limits is `section`. */
+  function listed(section: string): ReturnType<typeof suiteLimits> {
+    const directory = mkdtempSync(join(tmpdir(), 'ltr8-suite-'));
+    directories.push(directory);
+    writeFileSync(join(directory, 'README.md'), `# Cases\n\n${section}\n## The version\n`);
+    return suiteLimits(directory);
+  }
+
+  const HEADER = '| Refusal | Reads | What it holds | Bound |\n|---|---|---|---|\n';
+
+  it('finds a fault where the table of limits has no row', () => {
+    for (const after of ['', '\nA limit.\n']) {
+      expect(listed(`## The limits\n\nA limit.\n\n${HEADER}${after}`)).toEqual({
+        file: 'README.md',
+        fault: 'has a table of limits with no row',
+      });
+    }
+  });
+
+  it('finds a fault where the README lists limits and says it has none', () => {
+    const row = '| `NESTING` | `pattern` | a depth | 1,000 |\n';
+    expect(listed(`## The limits\n\n${NO_LIMIT}\n\n${HEADER}${row}`)).toEqual({
+      file: 'README.md',
+      fault: `lists limits and says: ${NO_LIMIT}`,
+    });
+  });
+
+  it('shows a bigint, which JSON cannot hold, as its digits and n', () => {
+    expect(show(2n ** 64n)).toBe('"18446744073709551616n"');
+    expect(show({ bound: 2n ** 64n })).toBe('{"bound":"18446744073709551616n"}');
   });
 });
