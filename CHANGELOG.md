@@ -15,7 +15,8 @@ What breaks:
   1.0.0 gives the syntax error, `pattern expands to too many states to compile`,
   `groups are nested too deeply` and `quantifier is too large`, and its `message` is the
   description and the position, as a syntax error's is. Bounds out of order, `a{2,1}`, are syntax
-  still ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
+  still. The owner accepts this break at 1.1, a minor version released in every port together; it
+  is not for a 1.0.x patch ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
 - **A refusal holds nothing of the pattern**, so that it can be logged whatever the pattern
   holds: no character of it, and no value made from it, such as a quantifier's bounds or a
   category's name, in a message, a field or a cause. The project's suite states this for every port
