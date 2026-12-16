@@ -45,11 +45,11 @@ export class IRegexSyntaxError extends Error {
  * Thrown by `parseIRegex`, and by a parser of `iregexParser`, when a pattern is shorter or longer
  * than the parse admits. Such a pattern is not malformed, and may be an I-Regexp: the library
  * declines it before its grammar is judged, so this is no {@link IRegexSyntaxError} and has no
- * position. `IRegex.matches` never throws it.
+ * position. A caller moves the option to admit it. `IRegex.matches` never throws it.
  *
- * `message` is {@link description} alone, which states the limit passed, as in `pattern is longer
- * than the maximum length of 1024 in code points`. It holds nothing of the pattern, as no field
- * does, so that it can be logged whatever the pattern holds.
+ * `message` is {@link description} alone, which states the bound, as in `pattern is longer than
+ * the maximum length of 1024 in code points`. It holds nothing of the pattern, as no field does,
+ * so that it can be logged whatever the pattern holds.
  */
 export class IRegexConstraintError extends RangeError {
   override readonly name = 'IRegexConstraintError';
@@ -60,12 +60,20 @@ export class IRegexConstraintError extends RangeError {
    */
   readonly constraint: 'MIN_LENGTH' | 'MAX_LENGTH';
 
-  /** Why the pattern was refused, the limit it passed, for a caller that words its own message. */
+  /** Why the pattern was refused, with its bound, for a caller that words its own message. */
   readonly description: string;
 
-  constructor(constraint: 'MIN_LENGTH' | 'MAX_LENGTH', description: string) {
+  /**
+   * The length in code points the pattern was held to: the `minLength` of a `MIN_LENGTH` refusal,
+   * the `maxLength` of a `MAX_LENGTH` one, set or by default. Absent for a constraint that holds a
+   * pattern to no length.
+   */
+  declare readonly bound?: number;
+
+  constructor(constraint: 'MIN_LENGTH' | 'MAX_LENGTH', description: string, bound?: number) {
     super(description);
     this.constraint = constraint;
     this.description = description;
+    if (bound !== undefined) this.bound = bound;
   }
 }

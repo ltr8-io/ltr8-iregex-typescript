@@ -33,15 +33,18 @@ What breaks:
     `character range 'z-a' is out of order` is `character range is out of order`, and
     `quantifier {2,1} is out of order` is `quantifier bounds are out of order`.
 - **A pattern longer than 1,024 code points is refused**, and 1.0.0 reads it. A parser made with a
-  higher limit reads it, up to 8,192: `iregexParser({ maxLength: 8192 }).parse(pattern)`. The
+  higher bound reads it, up to 8,192: `iregexParser({ maxLength: 8192 }).parse(pattern)`. The
   refusal is the new `IRegexConstraintError`, a `RangeError` that is no `IRegexSyntaxError`. Its
-  `message` is its `description`, which states the limit, as in
+  `message` is its `description`, which states the bound, as in
   `pattern is longer than the maximum length of 1024 in code points`, and it holds nothing of the
   pattern. A pattern longer than 8,192 is not read
   ([#18](https://github.com/ltr8-io/ltr8-iregex/issues/18)).
 
 What else changes:
 
+- Added: `IRegexConstraintError.bound`, the length in code points the pattern was held to: the
+  parser's `minLength` or `maxLength`. It is absent for a constraint that holds a pattern to no
+  length, of which there is none yet ([#38](https://github.com/ltr8-io/ltr8-iregex/issues/38)).
 - Added: `iregexParser` makes a parser with a least and a greatest length of a pattern, `minLength`
   and `maxLength`, and a source of categories
   ([#18](https://github.com/ltr8-io/ltr8-iregex/issues/18)).

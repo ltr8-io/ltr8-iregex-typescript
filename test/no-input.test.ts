@@ -137,11 +137,11 @@ describe('a refusal of a pattern for its length', () => {
   ];
 
   it.each(refusals)(
-    'states the limit, and nothing of the pattern: %#',
+    'states the bound, and nothing of the pattern: %#',
     (parse, pattern, message) => {
       const error = thrown(() => parse(pattern));
       expect(error).toBeInstanceOf(IRegexConstraintError);
-      expect(Object.keys(error).sort()).toEqual(['constraint', 'description', 'name']);
+      expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'description', 'name']);
       expect(error.message).toBe(message);
       expectNothingOfTheInput(error);
     },

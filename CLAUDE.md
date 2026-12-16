@@ -207,7 +207,8 @@ Each is easy to break silently; the test that holds it is named.
   options are checked at run time, a `NaN` admitting every pattern otherwise
   (`pattern-length.test.ts`, and the suite's `lengths` family). A test that needs a pattern longer
   than any parser admits uses `helpers.ts`'s `matcherOfAny`.
-- `IRegexConstraintError` has no position, and neither it nor `IRegexSyntaxError` extends the other
+- `IRegexConstraintError` has no position, and carries as `bound` the `minLength` or `maxLength`
+  the pattern was held to; neither it nor `IRegexSyntaxError` extends the other
   (`pattern-length.test.ts`).
 - A parse judges the expansion limit and compiles; `matches` throws neither of the parse's errors.
   `sizeOf` and the builder count alike, which `compileNfa` checks on every
@@ -230,8 +231,9 @@ Each is easy to break silently; the test that holds it is named.
   character of the pattern or a value made from it, a quantifier's bounds or a category's name
   among them, and neither error keeps a host's error as its cause. A syntax error's `description`
   is one of the README's fixed set and its message is `<description> (at position N)`; a
-  constraint error's message is its description, which states the limit. The errors' own fields
-  are exactly `name`, `description` and `position`, or `name`, `constraint` and `description`
+  constraint error's message is its description, which states the bound. The errors' own fields
+  are exactly `name`, `description` and `position`, or `name`, `constraint`, `bound` and
+  `description`
   (`no-input.test.ts`, `refusal-message.test.ts`, and every message of the suite). A category
   source's answer a `RangeError` refuses is shown whole in single quotes, what could break, forge
   or reorder a log line written `\uXXXX`, being the caller's own source's answer and no part of

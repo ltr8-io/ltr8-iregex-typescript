@@ -96,10 +96,10 @@ const skus = parser.parse(longPattern); // up to 4,096 code points
   `maxLength`. `iregexParser` throws a `RangeError` for any other number, and a `TypeError` for what
   is no number. `generalCategory` is the [source of categories](#supplying-the-categories).
 - **A pattern of a refused length is not malformed**, so its refusal is another error.
-  `IRegexConstraintError` names the option that refused it, `'MIN_LENGTH'` or `'MAX_LENGTH'`, and
-  has no position. A minor version may add a constraint; a caller that matches every constraint
-  keeps a default case. It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the
-  other:
+  `IRegexConstraintError` names the option that refused it, `'MIN_LENGTH'` or `'MAX_LENGTH'`,
+  carries as `bound` the length in code points the pattern was held to, and has no position. A
+  minor version may add a constraint; a caller that matches every constraint keeps a default case.
+  It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the other:
 
   ```ts
   try {
@@ -107,6 +107,7 @@ const skus = parser.parse(longPattern); // up to 4,096 code points
   } catch (error) {
     if (error instanceof IRegexConstraintError) {
       error.constraint; // 'MAX_LENGTH'
+      error.bound; // 1024
       error.description; // pattern is longer than the maximum length of 1024 in code points
     }
   }

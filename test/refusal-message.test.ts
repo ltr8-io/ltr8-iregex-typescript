@@ -76,6 +76,6 @@ describe('what an I-Regexp refusal says', () => {
     expect(longest.message).toBe(longest.description);
     const short = constraintRefusal('\\u0041', iregexParser({ minLength: 10 }).parse);
     expect(short.message).toBe('pattern is shorter than the minimum length of 10 in code points');
-    expect(Object.keys(short).sort()).toEqual(['constraint', 'description', 'name']);
+    expect(Object.keys(short).sort()).toEqual(['bound', 'constraint', 'description', 'name']);
   });
 });

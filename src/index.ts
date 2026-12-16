@@ -146,11 +146,11 @@ export function iregexParser({
     parse: (pattern) => {
       if (isShorterThanCodePoints(pattern, minLength)) {
         const description = `pattern is shorter than the minimum length of ${String(minLength)} in code points`;
-        throw new IRegexConstraintError('MIN_LENGTH', description);
+        throw new IRegexConstraintError('MIN_LENGTH', description, minLength);
       }
       if (isLongerThanCodePoints(pattern, maxLength)) {
         const description = `pattern is longer than the maximum length of ${String(maxLength)} in code points`;
-        throw new IRegexConstraintError('MAX_LENGTH', description);
+        throw new IRegexConstraintError('MAX_LENGTH', description, maxLength);
       }
       const matches = matcherOf(compileNfa(parseTree(pattern), generalCategory));
       return { pattern, matches };
@@ -158,7 +158,7 @@ export function iregexParser({
   };
 }
 
-/** Checked at run time, whatever the declaration says: a limit that is NaN admits every pattern. */
+/** Checked at run time, whatever the declaration says: a bound that is NaN admits every pattern. */
 function requireInteger(option: string, length: unknown): void {
   if (typeof length !== 'number') {
     throw new TypeError(`${option} is not a number`);
